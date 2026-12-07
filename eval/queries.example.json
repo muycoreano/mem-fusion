@@ -1,0 +1,8 @@
+[
+ {"q": "how do I roll back the payments deploy", "expect": ["lesson:L-0001"]},
+ {"q": "what's the rate limit on the partner API", "expect": ["lesson:L-0002", "memory:partner-api-limits"]},
+ {"q": "rerun the capacity model with 2x traffic", "expect": ["lesson:L-0003", "memory:working-style"]},
+ {"q": "write up the incident report as a doc", "expect": ["memory:report-format"]},
+ {"q": "what's a good espresso grinder", "expect": []},
+ {"q": "recommend a podcast for the commute", "expect": []}
+]

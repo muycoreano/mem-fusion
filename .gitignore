@@ -1,25 +1,7 @@
-# macOS
-.DS_Store
-
-# Editor
-.idea/
-.vscode/
-*.swp
-
-# Local
-.env
-.env.local
-
-# Python build artifacts
 __pycache__/
 *.pyc
-*.pyo
-*.egg-info/
-
-# Runtime cruft left by peer tooling when scripts don't cd into the peer install dir.
-.qdrant-initialized
-tests/snapshots/
-tests/qdrant-data/
-tests/queue/
-tests/logs/
-tests/*.pid
+.DS_Store
+*.db
+*.jsonl
+*.local.*
+*.local

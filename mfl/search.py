@@ -1,0 +1,105 @@
+"""Hybrid retrieval: vector (cosine) + FTS5 keyword, fused by reciprocal rank.
+
+Only live items are eligible: retired or superseded entries are never returned.
+Volatile memory types lose rank with age. A relevance gate keeps junk out of
+the prompt: an item needs high vector similarity, or a keyword hit plus
+moderate similarity (or a keyword hit alone when vectors are unavailable).
+"""
+import re
+from dataclasses import dataclass
+from datetime import date
+
+from . import config, db, embed
+
+STOP = set("""a an and are as at be but by can could did do does for from had has have how i if in
+into is it its just me my no not of on or our so than that the their them then there these they
+this to too up us was we were what when where which who why will with would you your about any
+all also been being get got im ive let lets like make need please should some want""".split())
+
+
+@dataclass
+class Hit:
+    key: str
+    kind: str
+    title: str
+    body: str
+    type: str
+    as_of: str
+    source_path: str
+    sim: float | None
+    keyword: bool
+    score: float
+
+
+def _fts_query(text: str) -> str | None:
+    toks = [t for t in re.findall(r"[A-Za-z0-9][A-Za-z0-9\-]{2,}", text.lower()) if t not in STOP]
+    toks = list(dict.fromkeys(toks))[:24]
+    return " OR ".join(f'"{t}"' for t in toks) if toks else None
+
+
+def _age_factor(mtype: str, as_of: str, today: date) -> float:
+    hl = config.HALF_LIFE_DAYS.get(mtype)
+    if not hl or not as_of:
+        return 1.0
+    try:
+        age = (today - date.fromisoformat(as_of[:10])).days
+    except ValueError:
+        return 1.0
+    return 0.5 ** (max(age, 0) / hl)
+
+
+def search(query: str, *, con=None, k: int = 20, timeout: float | None = None,
+           gate: bool = True, today: date | None = None) -> tuple[list[Hit], dict]:
+    if con is None:
+        from contextlib import closing
+        with closing(db.connect()) as c:
+            return search(query, con=c, k=k, timeout=timeout, gate=gate, today=today)
+    today = today or date.today()
+    info = {"vector": False}
+    live = ("status IN ('active','promoted') AND (superseded_by IS NULL)")
+
+    vec_rank, sims = {}, {}
+    qv = embed.embed([query], query=True,
+                     timeout=timeout if timeout is not None else config.EMBED_TIMEOUT_HOOK)
+    if qv:
+        info["vector"] = True
+        rows = con.execute(
+            "SELECT rowid, distance FROM vec_items WHERE embedding MATCH ? AND k = ? ORDER BY distance",
+            (db.pack(qv[0]), k)).fetchall()
+        for i, r in enumerate(rows):
+            vec_rank[r["rowid"]] = i
+            sims[r["rowid"]] = 1.0 - r["distance"]
+
+    kw_rank = {}
+    fq = _fts_query(query)
+    if fq:
+        rows = con.execute("SELECT rowid FROM fts_items WHERE fts_items MATCH ? ORDER BY bm25(fts_items) LIMIT ?",
+                           (fq, k)).fetchall()
+        kw_rank = {r["rowid"]: i for i, r in enumerate(rows)}
+
+    rids = set(vec_rank) | set(kw_rank)
+    if not rids:
+        return [], info
+    qmarks = ",".join("?" * len(rids))
+    items = {r["rid"]: r for r in con.execute(f"SELECT * FROM items WHERE rid IN ({qmarks}) AND {live}", tuple(rids))}
+
+    hits = []
+    for rid, it in items.items():
+        sim = sims.get(rid)
+        kw = rid in kw_rank
+        if gate:
+            if info["vector"]:
+                ok = (sim is not None and sim >= config.VEC_MIN_SIM) or \
+                     (kw and sim is not None and sim >= config.VEC_FLOOR_SIM)
+            else:
+                ok = kw and kw_rank[rid] < 3   # degraded mode: top keyword hits only
+            if not ok:
+                continue
+        rrf = sum(1.0 / (config.RRF_K + r[rid]) for r in (vec_rank, kw_rank) if rid in r)
+        if it["kind"] == "lesson":
+            rrf *= 1.15        # mistakes outrank background facts at equal relevance
+        rrf *= _age_factor(it["type"], it["as_of"], today)
+        hits.append(Hit(it["key"], it["kind"], it["title"], it["body"], it["type"], it["as_of"],
+                        it["source_path"], sim, kw, rrf))
+    hits.sort(key=lambda h: h.score, reverse=True)
+    return hits, info

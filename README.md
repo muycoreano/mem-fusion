@@ -38,37 +38,27 @@ Retrieval is hybrid. It combines sqlite-vec cosine similarity (nomic-embed-text 
 - **Freshness:** `project` and `reference` memories lose half their rank every 120 and 365 days respectively.
 - **Ollama down:** search falls back to the top keyword hits, and missing vectors are filled in on the next index run.
 
-## What changed from v0.5
+## Why 1.0 replaced v0.x
 
-| v0.5 issue | Here |
-|---|---|
-| The Stop hook read `~/.claude/sessions/*.jsonl` (no such files) and a top-level `role` key (absent), so it never captured anything | Reads Claude Code's real transcript schema (`type` plus `message.role`) and skips tool results, meta lines and pasted blocks |
-| The prompt was spliced into Python source (`"""${PROMPT}"""`) | The prompt is parsed from stdin JSON in Python. Tested with hostile input |
-| No freshness: cosine similarity only, dedup only on identical text | `as_of`, `status` and `superseded_by` filters, age decay, `as_of` shown on every injected item |
-| No correction capture | Pattern detection (including terse, emphatic styles), a this-turn nudge, and a pending queue as backstop |
-| Qdrant + Ollama + launchd services; the vector DB was the only copy | One SQLite file (`0600`); files are canonical; only Ollama is needed |
-| File-write hook stored the first 300 characters of new files | Removed. Nothing is captured from tool output, files or email |
-| Session-start query built from the cwd name and git info (useless from `~`) | Injects the live rules instead |
+v0.5's Stop hook read files that don't exist, so it never captured a correction. Its vector DB was the only copy of the data, it had no notion of freshness, and it spliced the prompt into Python source. 1.0 reads Claude Code's real transcript schema, keeps files as the source of truth, filters by `as_of`/`status`/`superseded_by`, and parses hook input as JSON. The schema keeps v0.5's `content_hash` (NFC → SHA-256), `groups` and `origin_node` fields.
 
-The schema keeps v0.5's `content_hash` (NFC → SHA-256), `groups` (default `["personal"]`) and `origin_node`, so Constellation sync can be added later.
+## Measured results (2026-12-07, `eval/`)
 
-## Measured results (2026-12-06, `eval/`)
-
-**Retrieval.** 20 hand-labeled prompts (14 should match, 6 off-topic) against the author's personal corpus of 6 lessons and 7 memories. The queries are private, so the repo ships `eval/queries.example.json`; put your own in `eval/queries.local.json` (git-ignored):
+**Retrieval.** 20 hand-labeled prompts (14 should match, 6 off-topic) against the author's personal corpus of 8 lessons and 12 memories. The queries are private, so the repo ships `eval/queries.example.json`; put your own in `eval/queries.local.json` (git-ignored):
 
 | Config | Recall | Precision | Items injected on off-topic prompts |
 |---|---:|---:|---:|
-| Keyword only (grep-like) | 91% | 46% | 8 |
+| Keyword only (grep-like) | 78% | 36% | 10 |
 | Vector only (≥ 0.62) | 57% | 76% | 0 |
-| **Hybrid 0.62 / 0.52 (shipped)** | **87%** | **53%** | **1** |
+| **Hybrid 0.62 / 0.52 (shipped)** | **87%** | **51%** | **1** |
 
 Most of the "imprecise" hits were adjacent items: a related memory on the same topic as the expected lesson. Rerun with `python -I eval/run_eval.py -v` as the corpus grows, and retune the thresholds in `mfl/config.py`.
 
-**Correction detection** on 39 typed messages from the author's transcripts (2026-12-06): 6 of 6 real corrections and standing rules flagged, plus 1 false positive. These numbers are **in-sample**, because the patterns were tuned on the same messages, so expect lower recall on new phrasing. Missed corrections still surface through `mfl backfill`.
+**Correction detection** on 40 typed messages from the author's transcripts (2026-12-07): 9 flagged, 8 of them real corrections or standing rules and 1 false positive. These numbers are **in-sample**, because the patterns were tuned on the same messages, so expect lower recall on new phrasing. Missed corrections still surface through `mfl backfill`.
 
 ## Install
 
-Requires macOS or Linux, Python 3.12+ with SQLite extension loading, and [Ollama](https://ollama.com).
+Full steps, configuration and troubleshooting are in [INSTALL.md](INSTALL.md). Quick version (Python 3.12+ with SQLite extension loading, and Ollama):
 
 ```bash
 git clone https://github.com/muycoreano/mem-fusion ~/code/mem-fusion
@@ -78,17 +68,7 @@ ollama pull nomic-embed-text
 ~/code/mem-fusion/bin/mfl index
 ```
 
-Then add one hook entry per event to `~/.claude/settings.json` (merge with any existing `hooks`):
-
-```json
-{"hooks": {
-  "SessionStart":     [{"hooks": [{"type": "command", "timeout": 15, "command": "~/.local/share/mem-fusion/venv/bin/python -I ~/code/mem-fusion/bin/mfl hook SessionStart"}]}],
-  "UserPromptSubmit": [{"hooks": [{"type": "command", "timeout": 5,  "command": "~/.local/share/mem-fusion/venv/bin/python -I ~/code/mem-fusion/bin/mfl hook UserPromptSubmit"}]}],
-  "Stop":             [{"hooks": [{"type": "command", "timeout": 10, "command": "~/.local/share/mem-fusion/venv/bin/python -I ~/code/mem-fusion/bin/mfl hook Stop"}]}]
-}}
-```
-
-Paths are set in `mfl/config.py`, and each can be overridden with an `MFL_*` environment variable.
+Then add the three hooks to `~/.claude/settings.json` ([INSTALL.md §5](INSTALL.md#5-hooks)).
 
 ## Sources
 
@@ -99,7 +79,7 @@ Paths are set in `mfl/config.py`, and each can be overridden with an `MFL_*` env
 
 - Everything runs locally. Embeddings come from local Ollama, and the index, pending queue and session files are `0600`.
 - Recall and capture only use what the user types: tool output, file contents, pasted blocks and emails are ignored.
-- This repo is public. Keep personal data in git-ignored `*.local.*` files. `scripts/privacy_scan.sh` blocks a commit that contains any term listed in `.privacy-terms.local` or `.git/info/privacy-terms`, and blocks if neither list exists. Install it with `ln -s ../../scripts/privacy_scan.sh .git/hooks/pre-commit`.
+- This repo is public. Keep personal data in git-ignored `*.local` and `*.local.*` files. `scripts/privacy_scan.sh` blocks a commit that contains any term listed in `.git/info/privacy-terms` or `.privacy-terms.local`, and blocks if neither list exists. Setup is in [INSTALL.md §8](INSTALL.md#8-contributors-privacy-gate).
 
 ## Commands
 
@@ -122,4 +102,4 @@ Tests: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tes
 
 ## Uninstall
 
-Remove the three `mfl hook` entries from `~/.claude/settings.json` (or disable them in `/hooks`), then run `rm -rf ~/.local/share/mem-fusion`. Nothing else is touched. Optionally run `ollama rm nomic-embed-text`.
+See [INSTALL.md](INSTALL.md#uninstall). Memory files and the ledger are never modified.

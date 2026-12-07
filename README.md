@@ -103,3 +103,7 @@ Tests: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tes
 ## Uninstall
 
 See [INSTALL.md](INSTALL.md#uninstall). Memory files and the ledger are never modified.
+
+## License
+
+[MIT](LICENSE) © 2026 Branch

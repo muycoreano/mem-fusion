@@ -99,7 +99,7 @@ Paths are set in `mfl/config.py`, and each can be overridden with an `MFL_*` env
 
 - Everything runs locally. Embeddings come from local Ollama, and the index, pending queue and session files are `0600`.
 - Recall and capture only use what the user types: tool output, file contents, pasted blocks and emails are ignored.
-- This repo is public. Keep personal data in git-ignored `*.local.*` files. `scripts/privacy_scan.sh` blocks a commit that contains any term listed in `.privacy-terms.local`. Install it with `ln -s ../../scripts/privacy_scan.sh .git/hooks/pre-commit`.
+- This repo is public. Keep personal data in git-ignored `*.local.*` files. `scripts/privacy_scan.sh` blocks a commit that contains any term listed in `.privacy-terms.local` or `.git/info/privacy-terms`, and blocks if neither list exists. Install it with `ln -s ../../scripts/privacy_scan.sh .git/hooks/pre-commit`.
 
 ## Commands
 

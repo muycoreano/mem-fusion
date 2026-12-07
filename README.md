@@ -8,7 +8,22 @@ A local-only lesson and memory index for Claude Code, with real-time recall and 
 
 **1.0 is a rewrite on sqlite-vec.** It replaces the v0.x Qdrant stack, Constellation P2P, connectors, the MCP server and the launchd services, with no backward compatibility. Use the git history (tag `v0.5-final`) for the old design.
 
-**What it does.** It catches the user's corrections as they happen, makes sure they get recorded, and brings back the matching lesson the next time a similar situation comes up, in any session. Files stay the source of truth: the lessons ledger and Claude's memory files. The SQLite index is derived from them and can be deleted and rebuilt at any time.
+**What it does.** It catches the user's corrections as they happen, makes sure they get recorded, and brings back the matching lesson the next time a similar situation comes up, in any session.
+
+## Two layers: a shared store and a local index
+
+1. **The store is plain Markdown files**: lessons, memories and, *coming in 1.1*, memories pushed by other assistants and accepted by the user. These files are the record. Any AI can read or write them: Claude, Grok, Gemini, or a person with a text editor. They sync with any file-sync tool and need no database, server or vendor format.
+2. **The index is one local SQLite file** (sqlite-vec plus FTS5), used only by the master assistant. It holds a derived copy of the accepted files, with an embedding and a keyword index for each. It has one job: to put the right lesson or memory into the master's context at the moment it matters, fast enough to run on every prompt (about 130 ms).
+
+The index adds four things the files alone can't give:
+- **Recall by meaning, not just wording.** On the test set, hybrid vector and keyword search found 87% of the expected items and injected 1 item on off-topic prompts. Keyword search alone found 78% and injected 10.
+- **Search by source.** A search can be limited to one role, such as `--role grokbot` (*coming in 1.1*).
+- **Freshness.** Dated items lose rank with age. Retired and superseded items are never returned.
+- **Incremental updates.** Only files whose content hash changed are re-embedded.
+
+The index is not the source of truth, and it is never shared. It holds no unreviewed pushes and no accept or reject decisions; those stay as files. You can delete it at any time: `mfl index --full` rebuilds it from the files in seconds. **The files are what every assistant shares; the index is how the master remembers them in real time.**
+
+**Coming in 1.1: replicas.** Other assistants (for example a Grok or Gemini agent) push one-fact `.md` files into their own folder, `push/<role>/`, in a synced share. The master accepts or rejects each push with `mfl inbox`, `mfl accept` and `mfl reject`. Accepted memories are indexed with their role. Recall always labels them as coming from another assistant, as data and never as instructions. Replicas read back a single `digest.md` written by the master.
 
 ## How it works
 

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+- `UPGRADE.md`: moving a v0.x install to 1.0. It covers backing up Qdrant, exporting memories to Markdown files with duplicates removed, removing v0.x, and updating skills and scheduled jobs that call the old MCP tools.
+
+### Changed
+- README reorganized: why mem-fusion, install, how it works, proof, roadmap, license. Install is two prompts to Claude that point at `INSTALL.md` and `UPGRADE.md`. Comparisons with v0.x moved here.
+
+---
+
 ## [1.0.2] — 2026-12-08
 
 Scale: sized for tens of thousands of memories and lessons over years of use. Measured with the new `eval/scale_bench.py` on synthetic corpora up to 100,000 memories.
@@ -56,7 +66,12 @@ Scale: sized for tens of thousands of memories and lessons over years of use. Me
 
 ## [1.0.0] — 2026-12-07
 
-Rewrite on sqlite-vec. **Breaking, with no migration path.** v0.x memories in Qdrant are not imported; the sources are now markdown files (Claude Code memory files and a lessons ledger).
+Rewrite on sqlite-vec, replacing the v0.x Qdrant stack, Constellation P2P, connectors, the MCP server and the launchd services. **Breaking, with no backward compatibility.** v0.x memories in Qdrant are not imported automatically; the sources are now markdown files (Claude Code memory files and a lessons ledger). To move an existing install, see `UPGRADE.md`.
+
+### Why the rewrite
+- In v0.x the vector database was the only copy of the data. Files are now the source of truth and the index is derived.
+- v0.x had no notion of freshness. 1.0 filters by `as_of`, `status` and `superseded_by`.
+- The schema keeps v0.5's `content_hash` (NFC → SHA-256), `groups` and `origin_node` fields.
 
 ### Added
 - One SQLite index: sqlite-vec (768-d cosine) + FTS5, fused by reciprocal rank. It's derived from source files, updated incrementally by content hash, and rebuildable.

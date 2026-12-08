@@ -26,7 +26,7 @@ vector-only  min_sim=0.62          recall=13/23=57%  precision=13/18=72%  noise_
 hybrid       min=0.62 floor=0.52   recall=20/23=87%  precision=20/39=51%  noise_on_negatives=1
 ```
 
-**Scale:** `python -I eval/scale_bench.py 1000 10000 50000 100000`. Timings in ms, excluding embedding latency; see [Scale](README.md#scale-built-to-run-for-years) in the README.
+**Scale:** `python -I eval/scale_bench.py 1000 10000 50000 100000`. Timings in ms, excluding embedding latency; see [Proof](README.md#proof) in the README.
 
 ```
 {"memories": 1000,   "lessons": 100,   "session_start_ms": 7,   "prompt_ms": 6,   "stop_ms": 7,   "stop_after_edit_ms": 11,  "session_start_ctx_chars": 6346, "db_mb": 6,   "audit_ms": 207}

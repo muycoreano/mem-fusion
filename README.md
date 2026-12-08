@@ -140,7 +140,7 @@ bin/mfl pending [list | resolve P-id L-id | dismiss P-id]
 bin/mfl backfill [--since YYYY-MM-DD]   # scan past transcripts for unrecorded corrections
 ```
 
-Tests: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests` (26 tests, hermetic, no Ollama needed).
+Tests: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests` (26 tests, hermetic, no Ollama needed). Latest results, with retrieval and scale benchmarks: [TEST-RESULTS.md](TEST-RESULTS.md).
 
 ## Files
 
@@ -153,47 +153,6 @@ Tests: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tes
 ## Uninstall
 
 See [INSTALL.md](INSTALL.md#uninstall). Memory files and your ledger are left in place.
-
-## License
-
-[MIT](LICENSE) © 2026 Branch
-
-## Test results (2026-12-08)
-
-Apple M1 Max, macOS (Darwin arm64), Python 3.15.2, sqlite-vec 0.1.9, Ollama `nomic-embed-text`.
-
-**Unit tests:** `python -I -W error::ResourceWarning -m unittest discover -s tests`. These are hermetic: temporary paths and a fake embedder, no Ollama.
-
-```
-Ran 26 tests in 0.645s
-OK
-```
-
-| Group | Tests | Covers |
-|---|---:|---|
-| TestDetect | 3 | Correction patterns, negatives, pasted and code text ignored |
-| TestTranscript | 1 | Only human-typed messages are read from transcripts |
-| TestIndexAndSearch | 6 | Incremental hashing, live-only results, age decay, Ollama-down fallback and backfill, `0600` DB |
-| TestHooks | 8 | Once-per-session injection, correction to pending queue, hostile input, JSON output, never fails |
-| TestScale | 6 | Only changed files parsed, retired items leave search, embedding deadline and resume, rule cap, auto rebuild, housekeeping |
-| BundledSkillTests | 2 | Bundled parser reads the template plus a lesson; the skill has no personal paths |
-
-**Retrieval:** `python -I eval/run_eval.py`, 20 labeled prompts with 23 expected hits, run against real embeddings.
-
-```
-keyword-only (grep-like baseline)  recall=19/23=83%  precision=19/56=34%  noise_on_negatives=15
-vector-only  min_sim=0.62          recall=13/23=57%  precision=13/18=72%  noise_on_negatives=0
-hybrid       min=0.62 floor=0.52   recall=20/23=87%  precision=20/39=51%  noise_on_negatives=1
-```
-
-**Scale:** `python -I eval/scale_bench.py 1000 10000 50000 100000`. Timings in ms, excluding embedding latency; see [Scale](#scale-built-to-run-for-years).
-
-```
-{"memories": 1000,   "lessons": 100,   "session_start_ms": 7,   "prompt_ms": 6,   "stop_ms": 7,   "stop_after_edit_ms": 11,  "session_start_ctx_chars": 6346, "db_mb": 6,   "audit_ms": 207}
-{"memories": 10000,  "lessons": 1000,  "session_start_ms": 43,  "prompt_ms": 19,  "stop_ms": 43,  "stop_after_edit_ms": 63,  "session_start_ctx_chars": 6318, "db_mb": 55,  "audit_ms": 2508}
-{"memories": 50000,  "lessons": 5000,  "session_start_ms": 235, "prompt_ms": 78,  "stop_ms": 221, "stop_after_edit_ms": 308, "session_start_ctx_chars": 6393, "db_mb": 266, "audit_ms": 38728}
-{"memories": 100000, "lessons": 10000, "session_start_ms": 491, "prompt_ms": 156, "stop_ms": 476, "stop_after_edit_ms": 678, "session_start_ctx_chars": 6377, "db_mb": 531, "audit_ms": 146971}
-```
 
 ## 1.1 Preview - Replicated Memories
 
@@ -208,3 +167,7 @@ Other assistants, for example a Grok or Gemini agent, become **replicas** of the
 - **Read-back.** After each decision the master rewrites a single `digest.md` listing decisions and accepted memories. It is the only file replicas read.
 
 No server, daemon, network code or new dependency. The design estimates about 215 lines of code.
+
+## License
+
+[MIT](LICENSE) © 2026 Branch

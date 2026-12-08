@@ -24,21 +24,26 @@ The index is fixed at 768 dimensions (`VECTOR_DIM` in `mfl/config.py`), which ma
 
 `bin/mfl` re-runs itself under the venv, so you can call it with any `python3`.
 
-## 3. Sources
+## 3. Skill and lessons ledger
 
-mem-fusion indexes two kinds of files. It never writes to them.
+mem-fusion ships a Claude Code skill, `skill/`, that tells Claude what to do with what the hooks surface: record a correction as a lesson in the same turn, keep memory files clean, and keep claims sourced. Install it with a symlink, so `git pull` updates it, and create your ledger from the template. The ledger is kept outside the repo because it is yours:
+
+```bash
+ln -s ~/code/mem-fusion/skill ~/.claude/skills/mem-fusion
+mkdir -p ~/.claude/mem-fusion
+cp -n ~/code/mem-fusion/skill/lessons.template.md ~/.claude/mem-fusion/lessons.md
+```
+
+`cp -n` never overwrites an existing ledger. Check the setup with `python3 -I ~/.claude/skills/mem-fusion/scripts/audit_memory.py`.
+
+## 4. Sources
+
+mem-fusion indexes two kinds of files. Claude writes them through the skill; the indexer only reads them.
 
 - **Memory files** (required): Claude Code's auto-memory directory, by default `~/.claude/projects/<home-slug>/memory/*.md`, where `<home-slug>` is your home path with `/` replaced by `-`. Each file has frontmatter with `name`, `description` and `metadata.type`. The optional fields `as_of`, `status: retired` and `superseded_by` control freshness.
-- **Lessons ledger** (optional): a markdown ledger of past mistakes, read through a parser that you supply. Running `python3 <parser> --dump-lessons` must print a JSON array with one object per lesson:
+- **Lessons ledger:** `~/.claude/mem-fusion/lessons.md` (`MFL_LESSONS`), one block per mistake with its cause and a prevention rule. The format is in `skill/SKILL.md`. It is parsed by the bundled `skill/scripts/audit_memory.py --dump-lessons`. Live lessons (`active` and `promoted`) are injected at every session start.
 
-  ```json
-  [{"id": "L-0001", "domain": "deploy", "title": "…", "status": "active", "as_of": "2026-01-15",
-    "date": "2026-01-15", "superseded_by": null, "triggers": ["…"], "rule": "…"}]
-  ```
-
-  `status` is `active`, `promoted` or `retired`. Live lessons (`active` and `promoted`) are injected at session start. Point `MFL_LESSONS` at the ledger and `MFL_AUDIT` at the parser. Without them, only memory files are indexed.
-
-## 4. Build the index
+## 5. Build the index
 
 ```bash
 ~/code/mem-fusion/bin/mfl index
@@ -46,7 +51,7 @@ mem-fusion indexes two kinds of files. It never writes to them.
 ~/code/mem-fusion/bin/mfl search "something you saved a memory about" --all
 ```
 
-## 5. Hooks
+## 6. Hooks
 
 Merge these into `~/.claude/settings.json`, keeping any hooks you already have:
 
@@ -67,7 +72,7 @@ echo '{"session_id":"install-check"}' | ~/.local/share/mem-fusion/venv/bin/pytho
 
 The second command prints JSON whose `systemMessage` reads `mem-fusion ▸ active · N items indexed · …`.
 
-## 6. Confirm it is running
+## 7. Confirm it is running
 
 Start a new Claude Code session, or open `/hooks` in the current one to reload. You should see:
 
@@ -77,7 +82,7 @@ Start a new Claude Code session, or open `/hooks` in the current one to reload. 
 
 `ERROR in <hook>` points to `~/.local/share/mem-fusion/logs/mfl.log`. A hook never blocks Claude Code: when one fails, you see the error and the session carries on.
 
-## 7. Configuration
+## 8. Configuration
 
 Every path and threshold is in `mfl/config.py`, and each can be overridden with an environment variable. To set one for the hooks, use the `env` block in `~/.claude/settings.json`.
 
@@ -86,13 +91,14 @@ Every path and threshold is in `mfl/config.py`, and each can be overridden with 
 | `MFL_DATA_DIR` | `~/.local/share/mem-fusion` (index, pending queue, sessions, logs) |
 | `MFL_DB`, `MFL_PENDING`, `MFL_SESSIONS_DIR`, `MFL_LOG` | under `MFL_DATA_DIR` |
 | `MFL_MEMORY_DIR` | `~/.claude/projects/<home-slug>/memory` |
-| `MFL_LESSONS`, `MFL_AUDIT` | the lessons ledger and its parser |
+| `MFL_LESSONS` | `~/.claude/mem-fusion/lessons.md` |
+| `MFL_AUDIT` | the bundled `skill/scripts/audit_memory.py` |
 | `MFL_OLLAMA_URL` | `http://127.0.0.1:11434` |
 | `MFL_EMBED_MODEL` | `nomic-embed-text` |
 | `MFL_EMBED_TIMEOUT` | `0.6` s in hooks; on timeout, keyword search is used instead |
 | `MFL_VEC_MIN_SIM` / `MFL_VEC_FLOOR_SIM` | `0.62` / `0.52` (relevance gate) |
 
-## 8. Contributors: privacy gate
+## 9. Contributors: privacy gate
 
 This repo is public. Before committing, install the pre-commit gate and give it a list of private terms (one extended regex per line). The list lives inside `.git`, so it is never committed:
 
@@ -111,9 +117,9 @@ Any staged line that matches a term blocks the commit. The gate also blocks when
 | `vectors ok` is missing, or `missing_vectors` > 0 | Ollama isn't running or the model isn't pulled. Run `ollama pull nomic-embed-text`, then `bin/mfl index`. Recall falls back to keyword search in the meantime |
 | `enable_load_extension` AttributeError | Your Python was built without extension loading. Rebuild the venv with Homebrew's or pyenv's `python3` |
 | No status lines at all | The hooks aren't loaded. Check `jq` on `settings.json`, then open `/hooks` or restart Claude Code |
-| `0 rules loaded` | No lessons parser configured (`MFL_LESSONS` and `MFL_AUDIT`). Expected if you only use memory files |
+| `0 rules loaded` | The ledger is missing or has no live lessons yet. Run step 3; rules appear once Claude records its first lesson |
 | First prompt of the day is slow (~0.7 s) | Ollama is loading the model. Later embeddings take about 90 ms; the model stays loaded for 24 h |
 
 ## Uninstall
 
-Remove the three `mfl hook` entries from `~/.claude/settings.json`, then `rm -rf ~/.local/share/mem-fusion ~/code/mem-fusion`. Optionally run `ollama rm nomic-embed-text`. Your memory files and ledger are never modified.
+Remove the three `mfl hook` entries from `~/.claude/settings.json`, then `rm ~/.claude/skills/mem-fusion` and `rm -rf ~/.local/share/mem-fusion ~/code/mem-fusion`. Optionally run `ollama rm nomic-embed-text`. Your memory files and your ledger (`~/.claude/mem-fusion/lessons.md`) are left in place; delete them only if you want your lessons gone.

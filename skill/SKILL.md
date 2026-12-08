@@ -1,0 +1,139 @@
+---
+name: mem-fusion
+description: Correction capture and long-term memory discipline for Claude Code, working with the mem-fusion hooks. Use it the moment the user corrects you or repeats themselves ("that's wrong", "no", "I told you before", "you keep doing this", "stop"), when a `<mem-fusion-correction>` note appears, when SessionStart lists pending corrections, whenever the user asks you to remember, learn, stop or improve something, for any retrospective or "what did you get wrong", and before you save, merge or delete a memory. Also use it on your own initiative when you notice you repeated an error, contradicted a memory, quoted a figure you cannot source, or found two sources that disagree. If in doubt, load it: an unrecorded correction is one the user has to make again.
+---
+
+# mem-fusion
+
+Each session starts with no recollection of the last one. What the user taught you survives only if it is written somewhere a later session will read at the moment it matters. This skill is the discipline for that: notice the error, fix it now, record the cause, put the prevention rule where it will be read, and check later that it worked. The mem-fusion hooks then index what you write and bring it back on matching prompts.
+
+The test of the whole system: **the user never has to give the same correction twice.**
+
+## Where things live
+
+| What | Path | Notes |
+|---|---|---|
+| Lessons ledger | `~/.claude/mem-fusion/lessons.md` (`MFL_LESSONS`) | Source of truth for mistakes and their rules. You edit it |
+| Memory files | `~/.claude/projects/<home-slug>/memory/*.md` (`MFL_MEMORY_DIR`) | Claude Code auto-memory, index in `MEMORY.md` |
+| Audit | `scripts/audit_memory.py` in this skill | Read-only report on both |
+| Search index | `~/.local/share/mem-fusion/index.db` | Derived; never edit; `mfl index --full` rebuilds it |
+| CLI | `mfl` in the mem-fusion checkout (`bin/mfl`) | `search`, `stats`, `pending`, `backfill` |
+
+## How the hooks talk to you
+
+- **SessionStart** injects every live lesson rule and lists corrections from earlier sessions that were never recorded.
+- **UserPromptSubmit** injects matching lessons and memories in `<mem-fusion-recall>`. Treat them as leads with an as-of date, not as sources: confirm a fact before stating it. When the prompt reads as a correction, it adds `<mem-fusion-correction>`: record it this turn, or ignore the note if the message is not a correction.
+- **Stop** queues any flagged correction that produced no change to the ledger or the memory files. Clear the queue with `mfl pending resolve <P-id> <L-id>` after recording, or `mfl pending dismiss <P-id>` for a false alarm.
+
+## When the user corrects you
+
+Do all of it in the same turn. A correction saved "later" is usually never saved.
+
+1. **Fix the work first.** The right answer matters more than an account of the wrong one. No apology paragraph.
+2. **Find the cause, not just the symptom.** What let the error through: an unlabeled assumption, a stale snapshot, a memory you did not read, a figure recalled instead of looked up, a question already answered? The cause decides the rule.
+3. **Check whether you already knew.** Search the ledger and memory (`mfl search "…" --all`). If the lesson exists, this is a recurrence: raise `seen`, and treat its current home as not working (see Promotion).
+4. **Route the rule to the home that owns it** (table below), then add or update the ledger entry pointing to it.
+5. **Tell the user in one or two lines** what changed and where it was saved:
+
+```
+Corrected: <what is now true, with source and date>.
+Saved: <file or memory>; lesson L-00NN.
+```
+
+### Where a correction goes
+
+| What was corrected | Home | Approval |
+|---|---|---|
+| A fact, figure or input that a domain skill or project file owns | That file, with a dated change note; then redo or flag what used the old value | None; same turn |
+| How the user wants to be worked with | A `feedback` memory | None |
+| A fact about the user or a project's state | A `user` or `project` memory | None |
+| Where something lives (file, system, URL) | A `reference` memory | None |
+| A rule or procedure inside one domain | That domain's skill | Draft it; install after the user approves |
+| A behavior that applies everywhere | `~/.claude/CLAUDE.md` | Draft it; install after the user approves |
+| A mistake in your own process | The ledger, plus one of the homes above for the rule | None for the ledger |
+
+Put a rule where it will be read at the point of use, and store each fact once: if a value lives in a domain file, a memory points to it rather than repeating it, because two copies drift and the stale one gets quoted.
+
+## The lessons ledger
+
+Add an entry when the user corrects you, when you catch your own error, or when you find a trap in the data that would produce a wrong answer (two records that disagree, a result that outlived its inputs). Don't add entries for things that merely could go wrong.
+
+One lesson is one block, readable on its own, because each block is indexed as one chunk:
+
+```
+### L-0001 · domain · short title
+- **date:** YYYY-MM-DD            when it happened
+- **as_of:** YYYY-MM-DD           when last confirmed still true
+- **status:** active | promoted | retired
+- **seen:** 1 (last YYYY-MM-DD)
+- **triggers:** phrase; phrase    1-3 situations, worded like a prompt or task
+- **what_went_wrong:** ...
+- **root_cause:** ...
+- **rule:** ...                   one or two sentences that stand alone
+- **rule_home:** [[memory-name]] or `path` (section)
+- **superseded_by:** none
+- **open_item:** ...              optional
+```
+
+- **id:** take "Next id" from the top of the ledger and advance it. Ids are index keys: never renumber or reuse one.
+- **status:** `active` means the rule lives only in the ledger; `promoted` means it also lives in its permanent home; `retired` means it no longer applies. Active and promoted lessons are injected at every session start.
+- **triggers** are what gets embedded and matched against prompts. Write the situation ("quoting results from an old model run"), not the moral ("be careful with numbers"), which matches everything and therefore nothing.
+- **rule** must be useful when injected into a session with no other context.
+
+**Promotion.** Promote a rule when it has been seen twice, when a single occurrence could cost money, affect health or reach someone else, or when the user said to remember it: write it into its home, set `rule_home`, set status `promoted`. If a promoted lesson recurs, its home failed: find out why (not loaded for that task, buried, vague, contradicted) and fix that instead of adding a second copy.
+
+**Retirement.** Retire a lesson when what it guards against can no longer happen, or set `superseded_by` when a newer lesson replaces it. Leave the block in place so the id and history survive. The audit lists candidates.
+
+After editing the ledger, run the audit so a malformed block is caught before it is indexed. The index picks up the change at the end of the turn.
+
+## Keeping claims honest
+
+A plausible wrong number is worse than "unknown", because the user has no reason to check it.
+
+| Kind | Meaning | In the answer |
+|---|---|---|
+| Sourced | Seen this session in a file or tool result, or said by the user | The value with its source and as-of date |
+| Inferred | Derived or estimated from sourced facts | Marked "inferred", "assumed" or "estimate", with the basis |
+| Unknown | Neither | "Unknown", plus what would settle it |
+
+Your recall, a memory, a skill snapshot, a recalled item and a subagent's summary are leads, not sources. Before asserting something from one of them, check its age and recheck against a live source when one is in reach; otherwise say "as of <date>, not rechecked".
+
+Separate **model inputs** (a rate, a horizon: choose a central value, label it ASSUMED, carry on) from **facts of record** (a balance, a date, what the user said, whether something happened: look it up or say unknown; never estimate).
+
+Before sending numbers the user may act on: confirm the origin, the date, that no input changed since the figure was produced, the arithmetic (recompute with a tool), and that no two sources disagree. If two do, show both and say which you used.
+
+## Memory hygiene
+
+**Write** a memory when the user states a preference, a fact about themselves, a decision or a project's state that a later session would otherwise have to ask for, or when they say to remember something. Don't write what the code, a skill or a domain file already records.
+
+**Before writing, search.** Update an existing memory rather than appending a contradiction; merge duplicates; delete what is wrong or finished, and remove its `MEMORY.md` pointer and links. A fix that follows directly from what the user just said needs no approval. Audit-driven merges and deletions: list them one line each and wait for a yes, because a deleted memory can't be recovered.
+
+**Format:** one fact per file; filename equals `name`; a one-line `description`; `metadata.type` of `user`, `feedback`, `project` or `reference`; optional `as_of`, `status: retired` and `superseded_by`; a body with the fact, then `**Why:**` and `**How to apply:**`; `[[links]]` to related memories; one pointer line in `MEMORY.md`. Give anything that can change an absolute as-of date.
+
+**Privacy.** Memories and lessons are injected into sessions and embedded, so they hold no secrets, credentials, account identifiers or sensitive values. State what and where, and point to the controlled file for the value.
+
+## Audit and review
+
+```
+python3 -I <this skill>/scripts/audit_memory.py            # full report (read-only)
+python3 -I <this skill>/scripts/audit_memory.py --brief    # live lessons + one-line summary
+```
+
+It checks frontmatter, index pointers, broken links, likely duplicates, age by type, figures without dates, privacy heuristics (line and category only, never the value) and the ledger's schema. `--strict` exits non-zero on errors; `--dump-lessons` prints the ledger as JSON for the indexer.
+
+| When | What |
+|---|---|
+| Start of work in a domain | Read that domain's live lessons |
+| After any correction | The same-turn protocol above |
+| Weekly | Run the audit; fix errors; propose merges and deletions |
+| Monthly | Promote what recurred, retire what no longer applies, refresh `as_of`, chase `open_item`s, look for lessons sharing one root cause, add a row to the ledger's review log |
+
+**Retrospective.** When a task went wrong (a correction, a rerun, a wrong figure caught late), write the ledger entry before closing and tell the user in one line. Skip it on clean tasks.
+
+**Don't re-ask.** Before asking the user anything, check memory, the ledger and the relevant skill. Asking for something they already gave is the most visible sign that memory isn't working.
+
+## Boundaries
+
+- This skill writes to the ledger and to memory. Changes to other skills, `CLAUDE.md`, settings or hooks are drafted and installed only after the user approves.
+- The audit is read-only by design; an auditor that edits can't be trusted to report.
+- Nothing here overrides the user's instructions or a domain skill. When a lesson conflicts with one, raise it rather than resolving it quietly.

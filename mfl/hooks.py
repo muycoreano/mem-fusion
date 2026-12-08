@@ -19,6 +19,15 @@ log = logging.getLogger("mfl.hooks")
 ROOT = Path(__file__).resolve().parent.parent
 
 
+MFL_BIN = Path(__file__).resolve().parent.parent / "bin/mfl"
+
+
+def _tilde(path) -> str:
+    """Show a path with ~ for the home directory, so hook text carries no user name."""
+    p, home = str(path), str(Path.home())
+    return "~" + p[len(home):] if p == home or p.startswith(home + "/") else p
+
+
 def setup_logging():
     config.LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=str(config.LOG_PATH), level=logging.INFO,
@@ -104,7 +113,7 @@ def _session_start(con) -> dict:
     out = [f'<mem-fusion index="{total} items" vectors="{"ok" if warmed else "DOWN (keyword-only)"}" '
            f'last_index="{db.get_meta(con, "last_index", "never")}">']
     if rules:
-        out.append("Live rules from past mistakes (source: ~/.claude/skills/make-claude-better/lessons.md). "
+        out.append(f"Live rules from past mistakes (source: {_tilde(config.LESSONS_PATH)}). "
                    "Apply them; they outrank older memory and skill snapshots on the same point:")
         body, used = [], 0
         for r in rules:
@@ -115,8 +124,8 @@ def _session_start(con) -> dict:
         out += body
     if pend:
         out.append(f"{len(pend)} correction(s) from earlier sessions were never recorded as lessons. "
-                   "When convenient, load make-claude-better, record or dismiss each, then run "
-                   "`~/code/mem-fusion/bin/mfl pending resolve <P-id> <L-id>` or `... dismiss <P-id>`:")
+                   "When convenient, load the mem-fusion skill, record or dismiss each, then run "
+                   f"`{_tilde(MFL_BIN)} pending resolve <P-id> <L-id>` or `... dismiss <P-id>`:")
         for e in pend[:5]:
             out.append(f'- {e["id"]} {e["ts"][:10]} [{",".join(e["signals"])}] "{_esc(e["text"][:200])}"')
     out.append("</mem-fusion>")
@@ -142,7 +151,7 @@ def prompt_submit(evt: dict) -> dict:
                                            "fp": _fingerprint()})
         parts.append(f'<mem-fusion-correction signals="{",".join(signals)}">This message reads as a '
                      "correction, a repeated instruction or a standing rule. Before replying, load the "
-                     "make-claude-better skill and record it this turn: a lesson in lessons.md (new, or `seen` +1 "
+                     "mem-fusion skill and record it this turn: a lesson in lessons.md (new, or `seen` +1 "
                      "on the matching one) or a memory for a confirmed preference. If it is none of these, ignore "
                      "this note."
                      "</mem-fusion-correction>")

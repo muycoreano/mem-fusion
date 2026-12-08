@@ -18,9 +18,9 @@ LOG_PATH     = _p("MFL_LOG", DATA_DIR / "logs/mfl.log")
 # Sources of truth. The index is derived from these and can be rebuilt any time.
 # Claude Code auto-memory for sessions started in $HOME: ~/.claude/projects/<home path with / -> ->/memory
 MEMORY_DIR   = _p("MFL_MEMORY_DIR", HOME / ".claude/projects" / str(HOME).replace("/", "-") / "memory")
-SKILL_DIR    = _p("MFL_SKILL_DIR", HOME / ".claude/skills/make-claude-better")
-LESSONS_PATH = _p("MFL_LESSONS", SKILL_DIR / "lessons.md")
-AUDIT_SCRIPT = _p("MFL_AUDIT", SKILL_DIR / "scripts/audit_memory.py")
+LESSONS_PATH = _p("MFL_LESSONS", HOME / ".claude/mem-fusion/lessons.md")
+# The ledger parser ships with the skill in this repo (skill/scripts/audit_memory.py).
+AUDIT_SCRIPT = _p("MFL_AUDIT", Path(__file__).resolve().parent.parent / "skill/scripts/audit_memory.py")
 
 # Embeddings: local Ollama only. Nothing leaves the machine.
 OLLAMA_URL   = os.environ.get("MFL_OLLAMA_URL", "http://127.0.0.1:11434")

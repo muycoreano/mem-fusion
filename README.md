@@ -83,18 +83,22 @@ ollama pull nomic-embed-text
 ~/code/mem-fusion/bin/mfl index
 ```
 
-Then add the three hooks to `~/.claude/settings.json` ([INSTALL.md §5](INSTALL.md#5-hooks)).
+Then link the skill, create your ledger ([INSTALL.md §3](INSTALL.md#3-skill-and-lessons-ledger)) and add the three hooks to `~/.claude/settings.json` ([INSTALL.md §6](INSTALL.md#6-hooks)).
 
 ## Sources
 
 - **Memory files:** Claude Code's auto-memory directory (`~/.claude/projects/<home-slug>/memory/*.md`, frontmatter `name`, `description`, `metadata.type`). Optional `as_of`, `status: retired` and `superseded_by` fields control freshness.
-- **Lessons ledger** (optional): a markdown ledger of past mistakes. It's read through an external parser that prints JSON for `--dump-lessons`, one object per lesson with `id, domain, title, status (active|promoted|retired), as_of, date, superseded_by, triggers[], rule`. Set `MFL_LESSONS` and `MFL_AUDIT` to point at yours. Without a parser, lessons are skipped and only memory files are indexed.
+- **Lessons ledger:** `~/.claude/mem-fusion/lessons.md`, one block per mistake: what went wrong, the root cause, a prevention rule and the triggers that should bring it back. Live rules are injected at every session start; matching ones are recalled on prompts.
+
+## The skill
+
+The hooks find corrections and recall lessons; the bundled **mem-fusion skill** (`skill/`) tells Claude what to do with them. It defines the same-turn correction protocol (fix the work, find the cause, record the lesson, route the rule to where it will be read), the ledger format, rules for keeping claims sourced, and memory hygiene, plus a read-only audit (`skill/scripts/audit_memory.py`) that also serves as the ledger parser for the indexer. It is generic: nothing in it is tied to a user, a machine or a domain. Install it with a symlink ([INSTALL.md §3](INSTALL.md#3-skill-and-lessons-ledger)); your ledger stays outside the repo.
 
 ## Privacy
 
 - Everything runs locally. Embeddings come from local Ollama, and the index, pending queue and session files are `0600`.
 - Recall and capture only use what the user types: tool output, file contents, pasted blocks and emails are ignored.
-- This repo is public. Keep personal data in git-ignored `*.local` and `*.local.*` files. `scripts/privacy_scan.sh` blocks a commit that contains any term listed in `.git/info/privacy-terms` or `.privacy-terms.local`, and blocks if neither list exists. Setup is in [INSTALL.md §8](INSTALL.md#8-contributors-privacy-gate).
+- This repo is public. Keep personal data in git-ignored `*.local` and `*.local.*` files. `scripts/privacy_scan.sh` blocks a commit that contains any term listed in `.git/info/privacy-terms` or `.privacy-terms.local`, and blocks if neither list exists. Setup is in [INSTALL.md §9](INSTALL.md#9-contributors-privacy-gate).
 
 ## Commands
 
@@ -106,18 +110,19 @@ bin/mfl pending [list | resolve P-id L-id | dismiss P-id]
 bin/mfl backfill [--since YYYY-MM-DD]   # scan past transcripts for unrecorded corrections
 ```
 
-Tests: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests` (18 tests, hermetic, no Ollama needed).
+Tests: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests` (20 tests, hermetic, no Ollama needed).
 
 ## Files
 
 - Code: `~/code/mem-fusion`
 - Data: `~/.local/share/mem-fusion/` (`venv/`, `index.db`, `pending.jsonl`, `sessions/`, `logs/mfl.log`)
-- Sources: `~/.claude/skills/make-claude-better/lessons.md` and `~/.claude/projects/<home-slug>/memory/*.md`. The lesson parser is that skill's `scripts/audit_memory.py --dump-lessons`.
+- Skill: `skill/` in the repo, linked as `~/.claude/skills/mem-fusion`
+- Sources: `~/.claude/mem-fusion/lessons.md` and `~/.claude/projects/<home-slug>/memory/*.md`
 - Hooks: `~/.claude/settings.json` (`SessionStart`, `UserPromptSubmit`, `Stop`)
 
 ## Uninstall
 
-See [INSTALL.md](INSTALL.md#uninstall). Memory files and the ledger are never modified.
+See [INSTALL.md](INSTALL.md#uninstall). Memory files and your ledger are left in place.
 
 ## License
 

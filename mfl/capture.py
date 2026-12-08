@@ -3,7 +3,7 @@
 Corrections are detected in the user's own prompt text, never in tool output,
 pasted material or email bodies, so outside content can't plant a lesson.
 Detected corrections become *pending* entries; only a lesson written to
-lessons.md (via make-claude-better) is ever injected as a rule.
+lessons.md (via the mem-fusion skill) is ever injected as a rule.
 """
 import hashlib
 import json

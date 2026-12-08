@@ -254,5 +254,31 @@ class TestHooks(Base):
         self.assertIn("<lesson", d["hookSpecificOutput"]["additionalContext"])
 
 
+class BundledSkillTests(unittest.TestCase):
+    """The skill ships in the repo; the indexer must parse lessons with its script."""
+
+    def test_template_and_one_lesson_parse(self):
+        from mfl import sources
+        tmpl = (ROOT / "skill/lessons.template.md").read_text()
+        lesson = ("### L-0001 · deploy · Rolled back without checking the migration\n"
+                  "- **date:** 2026-01-10\n- **as_of:** 2026-01-10\n- **status:** active\n"
+                  "- **seen:** 1 (last 2026-01-10)\n- **triggers:** rollback a deploy; database migration\n"
+                  "- **what_went_wrong:** x\n- **root_cause:** y\n"
+                  "- **rule:** Check pending migrations before any rollback.\n"
+                  "- **rule_home:** `docs/runbook.md`\n- **superseded_by:** none\n\n")
+        with tempfile.TemporaryDirectory() as d:
+            led = Path(d) / "lessons.md"
+            led.write_text(tmpl.replace("## Review log", lesson + "## Review log"))
+            with mock.patch.object(config, "LESSONS_PATH", led):
+                recs = sources.read_lessons()
+        self.assertEqual([r.key for r in recs], ["lesson:L-0001"])
+        self.assertIn("migrations", recs[0].body)
+
+    def test_skill_has_no_personal_paths(self):
+        text = "".join(p.read_text() for p in (ROOT / "skill").rglob("*") if p.is_file() and p.suffix in (".md", ".py"))
+        self.assertNotIn("/Users/", text)
+        self.assertNotIn("make-claude-better", text)
+
+
 if __name__ == "__main__":
     unittest.main()

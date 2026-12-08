@@ -16,7 +16,7 @@ A local-only lesson and memory index for Claude Code, with real-time recall and 
 2. **The index is one local SQLite file** (sqlite-vec plus FTS5), used only by the master assistant. It holds a derived copy of the accepted files, with an embedding and a keyword index for each. It has one job: to put the right lesson or memory into the master's context at the moment it matters, fast enough to run on every prompt (about 130 ms).
 
 The index adds four things the files alone can't give:
-- **Recall by meaning, not just wording.** On the test set, hybrid vector and keyword search found 87% of the expected items and injected 1 item on off-topic prompts. Keyword search alone found 78% and injected 10.
+- **Recall by meaning, not just wording.** On the test set, hybrid vector and keyword search found 87% of the expected items and injected 1 item on off-topic prompts. Keyword search alone found 83% and injected 15.
 - **Search by source.** A search can be limited to one role, such as `--role grokbot` (*coming in 1.1*).
 - **Freshness.** Dated items lose rank with age. Retired and superseded items are never returned.
 - **Incremental updates.** Only files whose content hash changed are re-embedded.
@@ -88,14 +88,14 @@ Vector search is exact brute force: about 85 ms at 100k live items and 170 ms at
 
 v0.5's Stop hook read files that don't exist, so it never captured a correction. Its vector DB was the only copy of the data, it had no notion of freshness, and it spliced the prompt into Python source. 1.0 reads Claude Code's real transcript schema, keeps files as the source of truth, filters by `as_of`/`status`/`superseded_by`, and parses hook input as JSON. The schema keeps v0.5's `content_hash` (NFC → SHA-256), `groups` and `origin_node` fields.
 
-## Measured results (2026-12-07, `eval/`)
+## Measured results (2026-12-08, `eval/`)
 
-**Retrieval.** 20 hand-labeled prompts (14 should match, 6 off-topic) against the author's personal corpus of 8 lessons and 12 memories. The queries are private, so the repo ships `eval/queries.example.json`; put your own in `eval/queries.local.json` (git-ignored):
+**Retrieval.** 20 hand-labeled prompts (14 should match, 6 off-topic) against the author's personal corpus of 12 lessons and 17 memories. The queries are private, so the repo ships `eval/queries.example.json`; put your own in `eval/queries.local.json` (git-ignored):
 
 | Config | Recall | Precision | Items injected on off-topic prompts |
 |---|---:|---:|---:|
-| Keyword only (grep-like) | 78% | 36% | 10 |
-| Vector only (≥ 0.62) | 57% | 76% | 0 |
+| Keyword only (grep-like) | 83% | 34% | 15 |
+| Vector only (≥ 0.62) | 57% | 72% | 0 |
 | **Hybrid 0.62 / 0.52 (shipped)** | **87%** | **51%** | **1** |
 
 Most of the "imprecise" hits were adjacent items: a related memory on the same topic as the expected lesson. Rerun with `python -I eval/run_eval.py -v` as the corpus grows, and retune the thresholds in `mfl/config.py`.
@@ -158,3 +158,40 @@ See [INSTALL.md](INSTALL.md#uninstall). Memory files and your ledger are left in
 ## License
 
 [MIT](LICENSE) © 2026 Branch
+
+## Test results (2026-12-08)
+
+Apple M1 Max, macOS (Darwin arm64), Python 3.15.2, sqlite-vec 0.1.9, Ollama `nomic-embed-text`.
+
+**Unit tests:** `python -I -W error::ResourceWarning -m unittest discover -s tests`. These are hermetic: temporary paths and a fake embedder, no Ollama.
+
+```
+Ran 26 tests in 0.645s
+OK
+```
+
+| Group | Tests | Covers |
+|---|---:|---|
+| TestDetect | 3 | Correction patterns, negatives, pasted and code text ignored |
+| TestTranscript | 1 | Only human-typed messages are read from transcripts |
+| TestIndexAndSearch | 6 | Incremental hashing, live-only results, age decay, Ollama-down fallback and backfill, `0600` DB |
+| TestHooks | 8 | Once-per-session injection, correction to pending queue, hostile input, JSON output, never fails |
+| TestScale | 6 | Only changed files parsed, retired items leave search, embedding deadline and resume, rule cap, auto rebuild, housekeeping |
+| BundledSkillTests | 2 | Bundled parser reads the template plus a lesson; the skill has no personal paths |
+
+**Retrieval:** `python -I eval/run_eval.py`, 20 labeled prompts with 23 expected hits, run against real embeddings.
+
+```
+keyword-only (grep-like baseline)  recall=19/23=83%  precision=19/56=34%  noise_on_negatives=15
+vector-only  min_sim=0.62          recall=13/23=57%  precision=13/18=72%  noise_on_negatives=0
+hybrid       min=0.62 floor=0.52   recall=20/23=87%  precision=20/39=51%  noise_on_negatives=1
+```
+
+**Scale:** `python -I eval/scale_bench.py 1000 10000 50000 100000`. Timings in ms, excluding embedding latency; see [Scale](#scale-built-to-run-for-years).
+
+```
+{"memories": 1000,   "lessons": 100,   "session_start_ms": 7,   "prompt_ms": 6,   "stop_ms": 7,   "stop_after_edit_ms": 11,  "session_start_ctx_chars": 6346, "db_mb": 6,   "audit_ms": 207}
+{"memories": 10000,  "lessons": 1000,  "session_start_ms": 43,  "prompt_ms": 19,  "stop_ms": 43,  "stop_after_edit_ms": 63,  "session_start_ctx_chars": 6318, "db_mb": 55,  "audit_ms": 2508}
+{"memories": 50000,  "lessons": 5000,  "session_start_ms": 235, "prompt_ms": 78,  "stop_ms": 221, "stop_after_edit_ms": 308, "session_start_ctx_chars": 6393, "db_mb": 266, "audit_ms": 38728}
+{"memories": 100000, "lessons": 10000, "session_start_ms": 491, "prompt_ms": 156, "stop_ms": 476, "stop_after_edit_ms": 678, "session_start_ctx_chars": 6377, "db_mb": 531, "audit_ms": 146971}
+```

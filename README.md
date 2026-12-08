@@ -170,4 +170,4 @@ No server, daemon, network code or new dependency. The design estimates about 21
 
 ## License
 
-[MIT](LICENSE) © 2026 Branch
+[MIT](LICENSE) © 2026 mem-fusion

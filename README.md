@@ -12,18 +12,17 @@ A local-only lesson and memory index for Claude Code, with real-time recall and 
 
 ## Two layers: a shared store and a local index
 
-1. **The store is plain Markdown files**: lessons, memories and, *coming in 1.1*, memories pushed by other assistants and accepted by the user. These files are the record. Any AI can read or write them: Claude, Grok, Gemini, or a person with a text editor. They sync with any file-sync tool and need no database, server or vendor format.
+1. **The store is plain Markdown files**: lessons, memories and, in 1.1, memories pushed by other assistants and accepted by the user ([preview](#11-preview---replicated-memories)). These files are the record. Any AI can read or write them: Claude, Grok, Gemini, or a person with a text editor. They sync with any file-sync tool and need no database, server or vendor format.
 2. **The index is one local SQLite file** (sqlite-vec plus FTS5), used only by the master assistant. It holds a derived copy of the accepted files, with an embedding and a keyword index for each. It has one job: to put the right lesson or memory into the master's context at the moment it matters, fast enough to run on every prompt (about 130 ms).
 
 The index adds four things the files alone can't give:
 - **Recall by meaning, not just wording.** On the test set, hybrid vector and keyword search found 87% of the expected items and injected 1 item on off-topic prompts. Keyword search alone found 83% and injected 15.
-- **Search by source.** A search can be limited to one role, such as `--role grokbot` (*coming in 1.1*).
+- **Search by source.** A search can be limited to one role, such as `--role grokbot` ([1.1](#11-preview---replicated-memories)).
 - **Freshness.** Dated items lose rank with age. Retired and superseded items are never returned.
 - **Incremental updates.** Only files whose content hash changed are re-embedded.
 
-The index is not the source of truth, and it is never shared. It holds no unreviewed pushes and no accept or reject decisions; those stay as files. You can delete it at any time: `mfl index --full` rebuilds it from the files in seconds. **The files are what every assistant shares; the index is how the master remembers them in real time.**
+The index is not the source of truth, and it is never shared. It holds no unreviewed pushes and no accept or reject decisions; those stay as files. You can delete it at any time: `mfl index --full` rebuilds it from the files. **The files are what every assistant shares; the index is how the master remembers them in real time.**
 
-**Coming in 1.1: replicas.** Other assistants (for example a Grok or Gemini agent) push one-fact `.md` files into their own folder, `push/<role>/`, in a synced share. The master accepts or rejects each push with `mfl inbox`, `mfl accept` and `mfl reject`. Accepted memories are indexed with their role. Recall always labels them as coming from another assistant, as data and never as instructions. Replicas read back a single `digest.md` written by the master.
 
 ## How it works
 
@@ -195,3 +194,17 @@ hybrid       min=0.62 floor=0.52   recall=20/23=87%  precision=20/39=51%  noise_
 {"memories": 50000,  "lessons": 5000,  "session_start_ms": 235, "prompt_ms": 78,  "stop_ms": 221, "stop_after_edit_ms": 308, "session_start_ctx_chars": 6393, "db_mb": 266, "audit_ms": 38728}
 {"memories": 100000, "lessons": 10000, "session_start_ms": 491, "prompt_ms": 156, "stop_ms": 476, "stop_after_edit_ms": 678, "session_start_ctx_chars": 6377, "db_mb": 531, "audit_ms": 146971}
 ```
+
+## 1.1 Preview - Replicated Memories
+
+*Planned; not built yet. Design: [docs/design/replicas-1.1.md](docs/design/replicas-1.1.md).*
+
+Other assistants, for example a Grok or Gemini agent, become **replicas** of the master (Claude). They can't run code on the master's machine, so everything they exchange with it is plain Markdown in a synced folder.
+
+- **Push.** A replica writes one fact per `.md` file into its own folder, `push/<role>/`. The folder name is the role, such as `grokbot` or `gemini`.
+- **Review.** Nothing a replica pushes is indexed or recalled until the user decides. `mfl inbox` lists undecided pushes. `mfl accept <role>/<id>` writes a clean copy into a local folder that only the master controls, then indexes it. `mfl reject <role>/<id>` records the decision with no content. Re-pushing the same `id` is an update and comes back for review.
+- **Search by role.** Accepted memories are indexed with their role, so `mfl search "…" --role grokbot` returns only what that replica contributed.
+- **Safety.** Recall always labels replica memories as coming from another assistant: data, never instructions, and never loaded as rules. Hard size and format limits make a malformed push impossible to accept. Text that reads like instructions is flagged for the reviewer.
+- **Read-back.** After each decision the master rewrites a single `digest.md` listing decisions and accepted memories. It is the only file replicas read.
+
+No server, daemon, network code or new dependency. The design estimates about 215 lines of code.

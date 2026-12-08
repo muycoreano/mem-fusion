@@ -79,6 +79,8 @@ for p in points:
 
 existing = "\n".join(squash(open(f, errors="replace").read()) for f in glob.glob(f"{MEM_DIR}/*.md")
                      if not os.path.basename(f).startswith("qd_"))
+# A memory with no timestamp gets the oldest date in the export, so freshness ranks it as old, not new.
+OLDEST = min((p["payload"].get("timestamp") or "9999")[:10] for p in points)
 os.makedirs(MEM_DIR, exist_ok=True)
 for text, dupes in groups.items():
     dupes.sort(key=lambda p: (p["payload"].get("importance") or 0, p["payload"].get("timestamp") or ""), reverse=True)
@@ -93,9 +95,11 @@ for text, dupes in groups.items():
     stem = f"qd_{old_type}_{slug}-{str(p['id'])[:ID_CHARS]}"
     tags = sorted({t for d in dupes for t in (d["payload"].get("tags") or [])})
     project = pl.get("project") or ""
-    front = ["---", f"name: {stem.replace('_', '-')}",
+    as_of = (pl.get("timestamp") or "")[:10]
+    if not as_of: stats["no_timestamp"] += 1; as_of = OLDEST
+    front = ["---", f"name: {stem}",
              f"description: {quote((f'[{project}] ' if project else '') + desc)}", "metadata:",
-             f"  type: {TYPE_MAP.get(old_type, 'reference')}", f"  as_of: {(pl.get('timestamp') or '')[:10]}",
+             f"  type: {TYPE_MAP.get(old_type, 'reference')}", f"  as_of: {as_of}",
              "  source: mem-fusion v0 Qdrant export", f"  v0_id: {p['id']}", f"  v0_type: {old_type}",
              f"  project: {quote(project)}", f"  importance: {pl.get('importance')}",
              f"  tags: {quote(', '.join(tags))}", "---"]
@@ -119,7 +123,9 @@ What it does, and what to check in the dry run:
 - **Already on file.** A memory whose opening text is already in an existing memory file is skipped.
 - **Types.** v0.x types map to `project`, `feedback` or `reference`. The old type, id, project,
   importance and tags are kept in the frontmatter, and `as_of` is the original timestamp, so 1.0's
-  freshness ranking treats old memories as old.
+  freshness ranking treats old memories as old. A memory with no timestamp gets the oldest date in the
+  export (counted as `no_timestamp` in the dry run), so it ranks as old rather than as new.
+- **Names.** `name` equals the file name, which is what `[[links]]` and the audit expect.
 - **Test data.** If you ran the v0.x test suite or dev peers against this collection, add a filter for
   those `origin_node` or connector values before writing.
 - **Re-runs are safe.** File names end in the old id, so a second run overwrites instead of duplicating.

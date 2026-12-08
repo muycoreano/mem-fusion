@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `UPGRADE.md`: moving a v0.x install to 1.0. It covers backing up Qdrant, exporting memories to Markdown files with duplicates removed, removing v0.x, and updating skills and scheduled jobs that call the old MCP tools.
 
+### Fixed
+- `UPGRADE.md` export script:
+  - `name` now equals the file name (it swapped `_` for `-`, which made the audit warn on every exported file).
+  - A memory with no v0 timestamp gets the oldest date in the export instead of an empty `as_of`. An empty value fell back to the file's mtime and ranked the memory as new.
+
 ### Changed
 - README reorganized: why mem-fusion, install, how it works, proof, roadmap, license. Install is two prompts to Claude that point at `INSTALL.md` and `UPGRADE.md`. Comparisons with v0.x moved here.
 

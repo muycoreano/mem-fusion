@@ -140,7 +140,7 @@ class TestIndexAndSearch(Base):
 
     def test_incremental(self):
         r = index.run(records=self.recs(), con=self.con)
-        self.assertEqual((r["total"], r["changed"], r["embedded"]), (5, 5, 5))
+        self.assertEqual((r["total"], r["changed"], r["embedded"]), (5, 5, 3))   # dead items get no vector
         r = index.run(records=self.recs(), con=self.con)
         self.assertEqual((r["changed"], r["embedded"]), (0, 0))
         recs = self.recs(); recs[0].body = "Confirm the target environment; roll back with the release tag"
@@ -165,12 +165,12 @@ class TestIndexAndSearch(Base):
     def test_ollama_down_degrades_then_backfills(self):
         with mock.patch.object(embed, "embed", down_embed):
             r = index.run(records=self.recs(), con=self.con)
-            self.assertEqual(r["missing_vectors"], 5)
+            self.assertEqual(r["missing_vectors"], 3)
             hits, info = search.search("rollback production deploy", con=self.con)
             self.assertFalse(info["vector"])
             self.assertEqual(hits[0].key, "lesson:L-0001")
         r = index.run(records=self.recs(), con=self.con)
-        self.assertEqual((r["embedded"], r["missing_vectors"]), (5, 0))
+        self.assertEqual((r["embedded"], r["missing_vectors"]), (3, 0))
 
     def test_age_decay_only_for_volatile_types(self):
         from datetime import date
@@ -186,7 +186,7 @@ class TestHooks(Base):
         super().setUp()
         index.run(records=[lesson(1, ["rollback a production deploy"], "Confirm the target environment before rolling back")],
                   con=self.con)
-        mock.patch.object(index, "is_stale", lambda con: False).start()
+        mock.patch.object(index, "is_stale", lambda con, state=None: False).start()
         self.addCleanup(mock.patch.stopall)
 
     def test_injects_once_per_session(self):
@@ -252,6 +252,86 @@ class TestHooks(Base):
         self.assertTrue(d["systemMessage"].startswith("mem-fusion ▸ recalled"))
         self.assertEqual(d["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
         self.assertIn("<lesson", d["hookSpecificOutput"]["additionalContext"])
+
+
+class TestScale(Base):
+    """Behavior that keeps cost proportional to change, and bounded, as the corpus grows."""
+
+    def write_mem(self, name, text, status=""):
+        (config.MEMORY_DIR / f"{name}.md").write_text(
+            f"---\nname: {name}\ndescription: {text}\nmetadata:\n  type: reference\n  as_of: 2026-01-01{status}\n---\n\n{text}\n")
+
+    def test_only_changed_files_are_parsed(self):
+        for i in range(30):
+            self.write_mem(f"m{i}", f"generic fact number {i} about cache tuning")
+        r = index.run(con=self.con)
+        self.assertEqual(r["changed"], 30)
+        from mfl import sources
+        calls = []
+        real = sources.read_memory
+        with mock.patch.object(sources, "read_memory", lambda p: calls.append(p) or real(p)):
+            self.assertEqual(index.run(con=self.con)["changed"], 0)
+            self.assertEqual(calls, [])                       # nothing changed: nothing parsed
+            os.utime(config.MEMORY_DIR / "m3.md", ns=(1, 1))
+            self.write_mem("m3", "generic fact number 3, now edited")
+            self.assertEqual(index.run(con=self.con)["changed_keys"], ["memory:m3"])
+            self.assertEqual(len(calls), 1)
+        (config.MEMORY_DIR / "m4.md").unlink()
+        self.assertEqual(index.run(con=self.con)["removed"], 1)
+        self.assertFalse(index.is_stale(self.con))
+
+    def test_retiring_removes_item_from_search_tables(self):
+        self.write_mem("old", "the staging cache flushes nightly")
+        index.run(con=self.con)
+        n = lambda t: self.con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+        self.assertEqual((n("vec_items"), n("fts_items")), (1, 1))
+        os.utime(config.MEMORY_DIR / "old.md", ns=(1, 1))
+        self.write_mem("old", "the staging cache flushes nightly", status="\n  status: retired")
+        index.run(con=self.con)
+        self.assertEqual((n("items"), n("vec_items"), n("fts_items")), (1, 0, 0))
+
+    def test_embedding_respects_deadline_and_resumes(self):
+        for i in range(10):
+            self.write_mem(f"m{i}", f"fact {i}")
+        import time as _t
+        r = index.run(con=self.con, deadline=_t.monotonic() - 1)
+        self.assertEqual((r["embedded"], r["missing_vectors"]), (0, 10))
+        self.assertTrue(search.search("fact 3", con=self.con, gate=False)[0])   # keyword search works meanwhile
+        r = index.run(con=self.con)
+        self.assertEqual((r["embedded"], r["missing_vectors"]), (10, 0))
+
+    def test_session_start_rules_are_capped(self):
+        recs = [lesson(i, [f"situation {i}"], "x" * 120) for i in range(1, 501)]
+        index.run(records=recs, con=self.con)
+        with mock.patch.object(embed, "warm", lambda: True), mock.patch.object(index, "is_stale", lambda con, state=None: False):
+            out = hooks.session_start({"session_id": "cap"})
+        self.assertLess(len(out["context"]), config.SESSION_START_MAX_CHARS + 600)
+        self.assertIn("older rules are not listed", out["context"])
+        self.assertIn("of 500 rules loaded", out["status"])
+
+    def test_schema_or_model_change_rebuilds(self):
+        index.run(records=[memory("a", "alpha fact")], con=self.con)
+        self.con.execute("PRAGMA user_version=1"); self.con.commit(); self.con.close()
+        self.con = db.connect()
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM items").fetchone()[0], 0)
+        index.run(records=[memory("a", "alpha fact")], con=self.con)
+        self.con.close()
+        with mock.patch.object(config, "EMBED_MODEL", "another-model"):
+            self.con = db.connect()
+            self.assertEqual(self.con.execute("SELECT COUNT(*) FROM vec_items").fetchone()[0], 0)
+            self.assertEqual(index.run(records=[memory("a", "alpha fact")], con=self.con)["embedded"], 1)
+
+    def test_housekeeping_bounds_growth(self):
+        config.SESSIONS_DIR.mkdir(parents=True)
+        old = config.SESSIONS_DIR / "old.json"; old.write_text("{}")
+        os.utime(old, (0, 0))
+        (config.SESSIONS_DIR / "new.json").write_text("{}")
+        self.assertEqual(hooks.prune_sessions(), 1)
+        capture._write_all([
+            {"id": "P-1", "ts": "2000-01-01T00:00:00+00:00", "status": "resolved"},
+            {"id": "P-2", "ts": "2000-01-01T00:00:00+00:00", "status": "pending"},
+        ], config.PENDING_PATH)
+        self.assertEqual([e["id"] for e in capture.load_pending()], ["P-2"])
 
 
 class BundledSkillTests(unittest.TestCase):

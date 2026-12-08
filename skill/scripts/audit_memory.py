@@ -27,6 +27,7 @@ Checks
 import argparse
 import datetime as dt
 import json
+import math
 import os
 import re
 import sys
@@ -42,6 +43,8 @@ POINTER_MAX_CHARS = 200
 DESCRIPTION_MAX_CHARS = 200
 BODY_MAX_LINES = 40         # longer usually means more than one fact
 DUPLICATE_THRESHOLD = 0.45  # Jaccard overlap of content words
+DUPLICATES_REPORTED = 100   # strongest pairs listed; the rest are counted
+PREFIX_CAP = 6              # rarest words per memory used to find duplicate candidates
 ACTIVE_LESSONS_MAX = 25
 RETIRE_AFTER_DAYS = 90      # an active lesson unseen this long: promote or retire
 RECHECK_AFTER_DAYS = 180    # a lesson whose as_of is this old: confirm it still holds
@@ -241,19 +244,54 @@ def audit_memory(memory_dir, today, report):
 
     audit_index(memory_dir, files, stems, report)
 
-    for stem, count in sorted(inbound.items()):
-        if count == 0 and outbound[stem] == 0 and len(files) > 1:
-            report.add("INFO", stem + ".md", "isolated: no [[links]] in or out; link it to related memories if any exist")
+    isolated = [stem for stem, count in sorted(inbound.items()) if count == 0 and outbound[stem] == 0]
+    if len(files) > 1 and isolated:
+        shown = ", ".join(isolated[:10]) + (f" and {len(isolated) - 10} more" if len(isolated) > 10 else "")
+        report.add("INFO", "memory", f"{len(isolated)} isolated (no [[links]] in or out): {shown}")
 
-    stems_sorted = sorted(parsed)
-    words = {s: content_words(" ".join([s, str(parsed[s][0].get("description", "")), parsed[s][1]])) for s in stems_sorted}
-    for i, a in enumerate(stems_sorted):
-        for b in stems_sorted[i + 1:]:
-            union = words[a] | words[b]
-            overlap = len(words[a] & words[b]) / len(union) if union else 0.0
-            if overlap >= DUPLICATE_THRESHOLD:
-                report.add("WARN", f"{a}.md + {b}.md", f"wording overlaps {overlap:.0%}; likely the same fact twice, consider merging")
+    words = {s: content_words(" ".join([s, str(parsed[s][0].get("description", "")), parsed[s][1]])) for s in parsed}
+    pairs = sorted(similar_pairs(words, DUPLICATE_THRESHOLD), key=lambda x: -x[2])
+    for a, b, overlap in pairs[:DUPLICATES_REPORTED]:
+        report.add("WARN", f"{a}.md + {b}.md", f"wording overlaps {overlap:.0%}; likely the same fact twice, consider merging")
+    if len(pairs) > DUPLICATES_REPORTED:
+        report.add("WARN", "memory", f"{len(pairs) - DUPLICATES_REPORTED} more likely-duplicate pairs not listed; "
+                                     "merge the ones above and rerun")
     return len(files)
+
+
+def similar_pairs(sets, threshold):
+    """Pairs with Jaccard >= threshold, without comparing every pair.
+
+    Prefix filtering: order each set's words rarest-first. Two sets can only reach
+    the threshold if they share a word within their first len - ceil(t*len) + 1
+    words, so only those words are indexed and only pairs sharing one are verified.
+    Every reported pair is verified exactly; the cap below trades a little recall for speed.
+    """
+    df = {}
+    for ws in sets.values():
+        for w in ws:
+            df[w] = df.get(w, 0) + 1
+    order = {k: sorted(ws, key=lambda w: (df[w], w)) for k, ws in sets.items() if ws}
+    index, out = {}, []
+    for k in sorted(order, key=lambda k: len(order[k])):
+        ws = order[k]
+        # The exact prefix is about half the words, and common words make candidate lists
+        # grow with the corpus. Near-duplicates share their rarest words, so index only the
+        # PREFIX_CAP rarest: near-linear at any size, at the cost of rarely missing a pair.
+        prefix = min(len(ws) - math.ceil(threshold * len(ws)) + 1, PREFIX_CAP)
+        cands = set()
+        for w in ws[:prefix]:
+            cands.update(index.get(w, ()))
+        for c in cands:
+            a, b = sets[k], sets[c]
+            if min(len(a), len(b)) < threshold * max(len(a), len(b)):
+                continue   # Jaccard can't reach the threshold
+            overlap = len(a & b) / len(a | b)
+            if overlap >= threshold:
+                out.append((*sorted((k, c)), overlap))
+        for w in ws[:prefix]:
+            index.setdefault(w, []).append(k)
+    return sorted(out)
 
 
 def audit_index(memory_dir, files, stems, report):
@@ -276,9 +314,12 @@ def audit_index(memory_dir, files, stems, report):
             seen.setdefault(stem, number)
         if len(line) > POINTER_MAX_CHARS:
             report.add("WARN", INDEX_NAME, f"line {number} is {len(line)} chars; a pointer is one short line")
-    for path in files:
-        if path.stem not in seen:
-            report.add("ERROR", path.name, f"no pointer in {INDEX_NAME}; the memory will not be found")
+    unlisted = [p for p in files if p.stem not in seen]
+    if unlisted:
+        # Not an error: mem-fusion recalls every memory on matching prompts. MEMORY.md is the
+        # small set loaded every session, so at scale most memories are deliberately unlisted.
+        report.add("INFO", INDEX_NAME, f"{len(unlisted)} of {len(files)} memories have no pointer; they are recalled "
+                                       "by mem-fusion when relevant. List only what every session needs")
     for label, hit_lines in group_hits(privacy_hits(text)).items():
         report.add("WARN", INDEX_NAME, f"privacy: {label} on line(s) {', '.join(map(str, hit_lines))}")
 

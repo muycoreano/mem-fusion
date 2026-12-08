@@ -9,7 +9,7 @@ import hashlib
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import config
@@ -71,6 +71,9 @@ def _now() -> str:
 
 
 def _write_all(entries: list[dict], path: Path) -> None:
+    # Drop decided entries after PENDING_KEEP_DAYS so the queue stays small for years.
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=config.PENDING_KEEP_DAYS)).isoformat()
+    entries = [e for e in entries if e.get("status") == "pending" or (e.get("ts") or "") >= cutoff]
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text("".join(json.dumps(e) + "\n" for e in entries))

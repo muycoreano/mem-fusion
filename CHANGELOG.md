@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.2] — 2026-12-08
+
+Scale: sized for tens of thousands of memories and lessons over years of use. Measured with the new `eval/scale_bench.py` on synthetic corpora up to 100,000 memories.
+
+### Changed
+- **Incremental indexing by file state.** A `files` table records each source's mtime and size. One `os.scandir` pass finds changes, and only changed files are parsed. The ledger is reparsed only when it changes.
+- **Retired and superseded items leave the search tables**, and their rows stay for stats. Search filters on a new `live` column.
+- **Embedding runs in committed batches of 64 under a deadline.** SessionStart stops embedding after 9 s and Stop after 6 s, both counted from hook start; the rest continues in a background run.
+- **SessionStart injects at most 6,000 characters of rules**, most recently confirmed first, and says how many were left for per-prompt recall. The status line reads "N of M rules loaded".
+- **UserPromptSubmit no longer touches the source files.** Correction tracking compares file mtimes with the flag's timestamp at Stop, instead of fingerprinting every file at prompt time.
+- **Memory keys use the file stem**, which is unique within the directory and matches `[[links]]`.
+- **Audit:**
+  - Duplicate detection uses a rarest-words prefix index, with at most 100 pairs listed.
+  - Memories without a `MEMORY.md` pointer are one summary line, not an error each: mem-fusion recalls them.
+  - Isolated memories are one summary line.
+- **Skill:** keep `MEMORY.md` a small, curated list; retire freely; session start shows recent rules only.
+
+### Added
+- **Automatic rebuild** when the schema version (`PRAGMA user_version`) or the embedding model changes. The index is derived and never migrates.
+- **WAL journal mode** with a 10 s busy timeout, for concurrent sessions.
+- **Housekeeping:**
+  - `mfl.log` rotates at 1 MB, keeping 3 files.
+  - Session state older than 30 days is pruned.
+  - Decided pending entries older than 180 days are dropped.
+- `MFL_ROLE`, stored in `origin_node`.
+
+### Removed
+- `sources.source_mtimes`, replaced by `sources.scan` and `sources.signature`.
+
+---
+
 ## [1.0.1] — 2026-12-07
 
 ### Added

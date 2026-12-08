@@ -7,13 +7,14 @@ import os
 import hashlib
 import json
 import logging
+import logging.handlers
 import subprocess
 import sys
 import time
 from contextlib import closing
 from pathlib import Path
 
-from . import capture, config, db, embed, index, search
+from . import capture, config, db, embed, index, search, sources
 
 log = logging.getLogger("mfl.hooks")
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,8 +31,24 @@ def _tilde(path) -> str:
 
 def setup_logging():
     config.LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    logging.basicConfig(filename=str(config.LOG_PATH), level=logging.INFO,
-                        format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    h = logging.handlers.RotatingFileHandler(config.LOG_PATH, maxBytes=config.LOG_MAX_BYTES, backupCount=3)
+    h.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
+    root = logging.getLogger()
+    root.handlers[:] = [h]
+    root.setLevel(logging.INFO)
+
+
+def prune_sessions() -> int:
+    """Delete per-session state older than SESSION_STATE_DAYS (one file per session, forever otherwise)."""
+    cutoff, n = time.time() - config.SESSION_STATE_DAYS * 86400, 0
+    try:
+        with os.scandir(config.SESSIONS_DIR) as it:
+            for e in it:
+                if e.name.endswith(".json") and e.stat().st_mtime < cutoff:
+                    os.unlink(e.path); n += 1
+    except OSError:
+        pass
+    return n
 
 
 # ── per-session state ─────────────────────────────────────────────────────
@@ -54,15 +71,9 @@ def _save_state(sid: str, st: dict) -> None:
     os.chmod(p, 0o600)
 
 
-def _fingerprint() -> str:
-    """Hash of lessons.md + memory dir listing/mtimes: did anything get recorded?"""
-    h = hashlib.sha256()
-    if config.LESSONS_PATH.exists():
-        h.update(config.LESSONS_PATH.read_bytes())
-    if config.MEMORY_DIR.exists():
-        for p in sorted(config.MEMORY_DIR.glob("*.md")):
-            h.update(f"{p.name}:{p.stat().st_mtime_ns}".encode())
-    return h.hexdigest()
+def _written_since(state: dict, ts: float) -> bool:
+    """Was any lesson or memory file written after `ts`? (Stop's scan answers this for free.)"""
+    return any(mtime_ns > ts * 1e9 for mtime_ns, _ in state.values())
 
 
 def spawn_reindex() -> None:
@@ -75,7 +86,7 @@ def spawn_reindex() -> None:
         log.warning("spawn reindex failed: %s", e)
 
 
-def locked_index(full=False) -> dict | None:
+def locked_index(full=False, deadline=None, state=None) -> dict | None:
     lock = config.DATA_DIR / "index.lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
     with open(lock, "w") as f:
@@ -83,7 +94,7 @@ def locked_index(full=False) -> dict | None:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return None
-        return index.run(full=full)
+        return index.run(full=full, deadline=deadline, state=state)
 
 
 def _esc(s: str) -> str:
@@ -101,13 +112,20 @@ def session_start(evt: dict) -> dict:
 
 
 def _session_start(con) -> dict:
-    if index.is_stale(con) or not db.get_meta(con, "last_index"):
-        locked_index()
+    t0 = time.monotonic()   # budgets count from hook start, so a slow model load can't push us past the timeout
+    prune_sessions()
     warmed = embed.warm()
+    state = sources.scan()
+    if index.is_stale(con, state) or not db.get_meta(con, "last_index"):
+        res = locked_index(deadline=t0 + config.HOOK_INDEX_BUDGET["SessionStart"], state=state)
+        if res is None or res["missing_vectors"]:
+            spawn_reindex()   # busy, or a large backlog: finish embedding in the background
     total = con.execute("SELECT COUNT(*) c FROM items").fetchone()["c"]
+    n_rules = con.execute("SELECT COUNT(*) c FROM items WHERE kind='lesson' AND live=1").fetchone()["c"]
+    # Most recently confirmed rules first, under a hard character cap. The rest are
+    # still recalled per prompt when they match, so the ledger can grow without limit.
     rules = con.execute("""SELECT key, title, body, type, as_of FROM items
-                           WHERE kind='lesson' AND status IN ('active','promoted') AND superseded_by IS NULL
-                           ORDER BY key""").fetchall()
+                           WHERE kind='lesson' AND live=1 ORDER BY as_of DESC, key DESC LIMIT 200""").fetchall()
     pend = [e for e in capture.load_pending() if e["status"] == "pending"]
 
     out = [f'<mem-fusion index="{total} items" vectors="{"ok" if warmed else "DOWN (keyword-only)"}" '
@@ -117,11 +135,14 @@ def _session_start(con) -> dict:
                    "Apply them; they outrank older memory and skill snapshots on the same point:")
         body, used = [], 0
         for r in rules:
-            line = f"- {r['key'].split(':', 1)[1]} [{r['type']}] {r['body']}"
+            line = f"- {r['key'].split(':', 1)[1]} [{_esc(r['type'])}] {_esc(r['body'])}"
             if used + len(line) > config.SESSION_START_MAX_CHARS:
-                line = f"- {r['key'].split(':', 1)[1]} [{r['type']}] {r['title']} (rule in lessons.md)"
+                break
             body.append(line); used += len(line)
         out += body
+        if n_rules > len(body):
+            out.append(f"({n_rules - len(body)} older rules are not listed here; they are recalled on prompts "
+                       "that match them.)")
     if pend:
         out.append(f"{len(pend)} correction(s) from earlier sessions were never recorded as lessons. "
                    "When convenient, load the mem-fusion skill, record or dismiss each, then run "
@@ -130,7 +151,7 @@ def _session_start(con) -> dict:
             out.append(f'- {e["id"]} {e["ts"][:10]} [{",".join(e["signals"])}] "{_esc(e["text"][:200])}"')
     out.append("</mem-fusion>")
     log.info("session_start items=%s rules=%s pending=%s vectors=%s", total, len(rules), len(pend), warmed)
-    status = (f"mem-fusion ▸ active · {total} items indexed · {len(rules)} rules loaded · "
+    status = (f"mem-fusion ▸ active · {total} items indexed · {len(body) if rules else 0} of {n_rules} rules loaded · "
               f"{len(pend)} pending correction(s) · " + ("vectors ok" if warmed else "vectors DOWN, keyword-only"))
     return {"context": "\n".join(out), "status": status}
 
@@ -147,8 +168,7 @@ def prompt_submit(evt: dict) -> dict:
     signals = capture.detect(prompt)
     if signals:
         st.setdefault("flags", []).append({"ts": time.time(), "signals": signals,
-                                           "text": capture.clean_user_text(prompt)[:500],
-                                           "fp": _fingerprint()})
+                                           "text": capture.clean_user_text(prompt)[:500]})
         parts.append(f'<mem-fusion-correction signals="{",".join(signals)}">This message reads as a '
                      "correction, a repeated instruction or a standing rule. Before replying, load the "
                      "mem-fusion skill and record it this turn: a lesson in lessons.md (new, or `seen` +1 "
@@ -158,10 +178,8 @@ def prompt_submit(evt: dict) -> dict:
 
     status = "skipped recall (short prompt)"
     if len(capture.clean_user_text(prompt)) >= 12:
-        with closing(db.connect()) as con:
-            if index.is_stale(con):
-                spawn_reindex()
-            total = con.execute("SELECT COUNT(*) c FROM items").fetchone()["c"]
+        with closing(db.connect()) as con:   # indexing happens at Stop and SessionStart, never here
+            total = db.get_meta(con, "total", "?")
             hits, info = search.search(prompt, con=con)
         seen = set(st.get("seen", []))
         already = sum(1 for h in hits if h.key in seen)
@@ -202,14 +220,15 @@ def prompt_submit(evt: dict) -> dict:
 # ── Stop ──────────────────────────────────────────────────────────────────
 def stop(evt: dict) -> dict:
     t0 = time.perf_counter()
+    m0 = time.monotonic()
     sid = evt.get("session_id") or "unknown"
     st = _load_state(sid)
     flags = st.get("flags", [])
     notes, queued, recorded = [], [], 0
+    state = sources.scan()
     if flags:
-        fp_now = _fingerprint()
         for f in flags:
-            if f["fp"] == fp_now:   # nothing was written to lessons or memory since the correction
+            if not _written_since(state, f["ts"]):   # nothing recorded in lessons or memory since the correction
                 e = capture.add_pending(f["text"], f["signals"], sid, source="hook")
                 if e:
                     queued.append(e["id"])
@@ -219,11 +238,14 @@ def stop(evt: dict) -> dict:
         st["flags"] = []
         _save_state(sid, st)
     with closing(db.connect()) as con:
-        stale = index.is_stale(con)
-    res = locked_index() if stale else None     # incremental: only changed sources are re-embedded
+        stale = index.is_stale(con, state)
+    # incremental: only changed files are parsed and re-embedded, under a time budget
+    res = locked_index(deadline=m0 + config.HOOK_INDEX_BUDGET["Stop"], state=state) if stale else None
     if stale and res is None:
         spawn_reindex()
         notes.append("store deferred (index busy)")
+    elif res and res["missing_vectors"]:
+        spawn_reindex()
     elif res and (res["changed"] or res["removed"]):
         keys = ", ".join(k.split(":", 1)[1] for k in res.get("changed_keys", [])[:4])
         more = len(res.get("changed_keys", [])) - 4

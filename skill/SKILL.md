@@ -82,7 +82,7 @@ One lesson is one block, readable on its own, because each block is indexed as o
 
 **Promotion.** Promote a rule when it has been seen twice, when a single occurrence could cost money, affect health or reach someone else, or when the user said to remember it: write it into its home, set `rule_home`, set status `promoted`. If a promoted lesson recurs, its home failed: find out why (not loaded for that task, buried, vague, contradicted) and fix that instead of adding a second copy.
 
-**Retirement.** Retire a lesson when what it guards against can no longer happen, or set `superseded_by` when a newer lesson replaces it. Leave the block in place so the id and history survive. The audit lists candidates.
+**Retirement.** Retire a lesson when what it guards against can no longer happen, or set `superseded_by` when a newer lesson replaces it. Leave the block in place so the id and history survive. The audit lists candidates. Retired and superseded items drop out of search entirely, so retiring freely keeps recall sharp as the ledger grows; only the most recently confirmed live rules are injected at session start (up to a fixed size), and the rest come back when a prompt matches them.
 
 After editing the ledger, run the audit so a malformed block is caught before it is indexed. The index picks up the change at the end of the turn.
 
@@ -108,7 +108,9 @@ Before sending numbers the user may act on: confirm the origin, the date, that n
 
 **Before writing, search.** Update an existing memory rather than appending a contradiction; merge duplicates; delete what is wrong or finished, and remove its `MEMORY.md` pointer and links. A fix that follows directly from what the user just said needs no approval. Audit-driven merges and deletions: list them one line each and wait for a yes, because a deleted memory can't be recovered.
 
-**Format:** one fact per file; filename equals `name`; a one-line `description`; `metadata.type` of `user`, `feedback`, `project` or `reference`; optional `as_of`, `status: retired` and `superseded_by`; a body with the fact, then `**Why:**` and `**How to apply:**`; `[[links]]` to related memories; one pointer line in `MEMORY.md`. Give anything that can change an absolute as-of date.
+**Format:** one fact per file; filename equals `name`; a one-line `description`; `metadata.type` of `user`, `feedback`, `project` or `reference`; optional `as_of`, `status: retired` and `superseded_by`; a body with the fact, then `**Why:**` and `**How to apply:**`; `[[links]]` to related memories. Give anything that can change an absolute as-of date.
+
+**`MEMORY.md` stays small.** It is loaded into every session and truncated when long, so it can't list thousands of memories, and it doesn't need to: mem-fusion recalls any memory when a prompt matches it. Keep a pointer line only for memories every session needs (who the user is, standing preferences, active projects), and keep the file under about 150 lines. When it grows past that, remove the least general pointers; the memories themselves stay and are still recalled.
 
 **Privacy.** Memories and lessons are injected into sessions and embedded, so they hold no secrets, credentials, account identifiers or sensitive values. State what and where, and point to the controlled file for the value.
 
@@ -126,7 +128,7 @@ It checks frontmatter, index pointers, broken links, likely duplicates, age by t
 | Start of work in a domain | Read that domain's live lessons |
 | After any correction | The same-turn protocol above |
 | Weekly | Run the audit; fix errors; propose merges and deletions |
-| Monthly | Promote what recurred, retire what no longer applies, refresh `as_of`, chase `open_item`s, look for lessons sharing one root cause, add a row to the ledger's review log |
+| Monthly | Promote what recurred, retire what no longer applies, refresh `as_of`, chase `open_item`s, look for lessons sharing one root cause, trim `MEMORY.md` to what every session needs, add a row to the ledger's review log |
 
 **Retrospective.** When a task went wrong (a correction, a rerun, a wrong figure caught late), write the ledger entry before closing and tell the user in one line. Skip it on clean tasks.
 

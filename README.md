@@ -30,7 +30,7 @@ The index is not the source of truth, and it is never shared. It holds no unrevi
 Every hook prints a status line in the Claude Code UI, so you can see it working:
 
 ```
-mem-fusion ▸ active · 14 items indexed · 6 rules loaded · 0 pending correction(s) · vectors ok
+mem-fusion ▸ active · 14 items indexed · 6 of 6 rules loaded · 0 pending correction(s) · vectors ok
 mem-fusion ▸ recalled 3: L-0001, L-0005, deploy-checklist · 57 ms
 mem-fusion ▸ searched 14 items · no new match · 49 ms
 mem-fusion ▸ correction detected → record this turn · recalled 1: L-0002 · 44 ms
@@ -43,15 +43,46 @@ The status line goes in `systemMessage` (you see it); the recalled context goes 
 
 | Hook | What it does | Measured cost |
 |---|---|---|
-| SessionStart | Refreshes the index if sources changed and warms the embedding model. Injects all live rules from `lessons.md` and any corrections from earlier sessions that were never recorded | ~140 ms |
-| UserPromptSubmit | Searches lessons and memories with the prompt and injects up to 3 matches with `as_of` and source path (each item once per session). If the prompt reads as a correction, tells Claude to record it this turn | ~130 ms |
-| Stop | If a flagged correction produced no change to `lessons.md` or memory, adds it to `pending.jsonl`. Stores changed lessons and memories in the index right away (incremental; falls back to a background run if another session holds the lock) | 3–100 ms |
+| SessionStart | Warms the embedding model and refreshes the index if sources changed. Injects the most recently confirmed live rules from `lessons.md`, up to a fixed 6,000 characters, and any corrections from earlier sessions that were never recorded | model load + 7–420 ms |
+| UserPromptSubmit | Searches lessons and memories with the prompt and injects up to 3 matches with `as_of` and source path (each item once per session). If the prompt reads as a correction, tells Claude to record it this turn. Never touches the source files | query embedding (~90 ms) + 6–150 ms |
+| Stop | If a flagged correction produced no change to `lessons.md` or memory, adds it to `pending.jsonl`. Stores changed lessons and memories in the index right away (incremental; a background run takes over if another session holds the lock or the embedding backlog exceeds the time budget) | 7–620 ms |
 
 Retrieval is hybrid. It combines sqlite-vec cosine similarity (nomic-embed-text through local Ollama, with the `search_query:`/`search_document:` prefixes) and FTS5 BM25 keyword search, merged by reciprocal rank.
 - **Relevance gate:** an item is injected if its similarity is ≥ 0.62, or ≥ 0.52 with a keyword hit.
 - **Live items only:** retired and superseded items are never returned.
 - **Freshness:** `project` and `reference` memories lose half their rank every 120 and 365 days respectively.
 - **Ollama down:** search falls back to the top keyword hits, and missing vectors are filled in on the next index run.
+
+## Scale: built to run for years
+
+mem-fusion is sized for tens of thousands of memories and lessons, not for any one user's current store. What keeps it flat:
+
+- **Work scales with change, not with corpus size.** Each run makes one `os.scandir` pass, then parses only the files whose mtime or size changed. The ledger is reparsed only when it changes, and only changed content is re-embedded.
+- **Dead items cost nothing.** Retired and superseded items keep a row for stats but leave the vector and keyword tables, so they can't crowd live items out of the top results.
+- **Fixed budgets.**
+  - Session start injects at most 6,000 characters of rules (most recently confirmed first); the rest are recalled per prompt.
+  - Recall injects at most 3 items (1,800 characters).
+  - Hooks stop embedding at a deadline and leave the backlog to a background run, so a hook never hits its timeout, even on a first index of a large store.
+- **Self-maintaining.**
+  - A schema change or a new embedding model triggers an automatic rebuild, since the index is derived and never migrates.
+  - WAL mode lets several sessions read while one writes.
+  - The log rotates at 1 MB, session state is pruned after 30 days, and decided pending entries are dropped after 180 days.
+- **The audit is near-linear.** Duplicate detection uses a rarest-words prefix index instead of comparing every pair.
+
+Relevance thresholds are cosine-similarity values of the embedding model, so they don't depend on corpus size; caps, not thresholds, bound what a large store injects. `MEMORY.md` stays a small, curated list of what every session needs; mem-fusion recalls the rest.
+
+Measured on synthetic corpora (`eval/scale_bench.py`; generated text, faked embeddings, Apple silicon, 2026-12-08). Embedding latency is excluded: about 90 ms per prompt, and about 16 ms per item when indexing (local Ollama, batches of 64). A first index of 10,000 memories therefore takes about 3 minutes, which runs in the background while recall works on keywords.
+
+| Memories + lessons | SessionStart | Prompt | Prompt (correction) | Stop, nothing changed | Stop, 1 file edited | Index, nothing changed | Full rebuild (excl. embedding) | DB size | Audit |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 + 100 | 7 ms | 6 ms | 5 ms | 7 ms | 11 ms | 8 ms | 0.4 s | 6 MB | 0.2 s |
+| 10,000 + 1,000 | 43 ms | 19 ms | 17 ms | 43 ms | 63 ms | 52 ms | 3.9 s | 55 MB | 2.5 s |
+| 50,000 + 5,000 | 235 ms | 78 ms | 74 ms | 221 ms | 308 ms | 313 ms | 22.5 s | 266 MB | 39 s |
+| 100,000 + 10,000 | 491 ms | 156 ms | 146 ms | 476 ms | 678 ms | 592 ms | 55.2 s | 531 MB | 147 s |
+
+Hook timeouts are 15 s (SessionStart), 5 s (UserPromptSubmit) and 10 s (Stop). Session-start context stays at about 6,400 characters at every size. The audit is run by hand (weekly or monthly), not by a hook; at 100,000 items it takes about 2.5 minutes.
+
+Vector search is exact brute force: about 85 ms at 100k live items and 170 ms at 200k. Past a few hundred thousand items, a binary-quantized first pass would roughly halve it; below that, it isn't worth the extra table.
 
 ## Why 1.0 replaced v0.x
 
@@ -110,7 +141,7 @@ bin/mfl pending [list | resolve P-id L-id | dismiss P-id]
 bin/mfl backfill [--since YYYY-MM-DD]   # scan past transcripts for unrecorded corrections
 ```
 
-Tests: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests` (20 tests, hermetic, no Ollama needed).
+Tests: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests` (26 tests, hermetic, no Ollama needed).
 
 ## Files
 

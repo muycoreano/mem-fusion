@@ -56,7 +56,6 @@ def search(query: str, *, con=None, k: int = 20, timeout: float | None = None,
             return search(query, con=c, k=k, timeout=timeout, gate=gate, today=today)
     today = today or date.today()
     info = {"vector": False}
-    live = ("status IN ('active','promoted') AND (superseded_by IS NULL)")
 
     vec_rank, sims = {}, {}
     qv = embed.embed([query], query=True,
@@ -81,7 +80,7 @@ def search(query: str, *, con=None, k: int = 20, timeout: float | None = None,
     if not rids:
         return [], info
     qmarks = ",".join("?" * len(rids))
-    items = {r["rid"]: r for r in con.execute(f"SELECT * FROM items WHERE rid IN ({qmarks}) AND {live}", tuple(rids))}
+    items = {r["rid"]: r for r in con.execute(f"SELECT * FROM items WHERE rid IN ({qmarks}) AND live=1", tuple(rids))}
 
     hits = []
     for rid, it in items.items():

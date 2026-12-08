@@ -5,6 +5,7 @@ there is exactly one parser for the ledger format.
 """
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -34,6 +35,10 @@ class Record:
     status: str = "active"
     superseded_by: str | None = None
     as_of: str = ""
+
+    @property
+    def live(self) -> bool:
+        return self.status in config.LIVE_LESSON_STATUS and not self.superseded_by
 
     @property
     def hash(self) -> str:
@@ -67,31 +72,63 @@ def _frontmatter(text: str) -> tuple[dict, str]:
     return fm, m.group(2).strip()
 
 
+def scan() -> dict[str, tuple[int, int]]:
+    """One pass over the sources: {path: (mtime_ns, size)}. os.scandir reuses the
+    directory listing's stat data, so this stays cheap at tens of thousands of files."""
+    out = {}
+    try:
+        st = config.LESSONS_PATH.stat()
+        out[str(config.LESSONS_PATH)] = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        pass
+    try:
+        with os.scandir(config.MEMORY_DIR) as it:
+            for e in it:
+                if e.name.endswith(".md") and e.name != "MEMORY.md" and e.is_file():
+                    st = e.stat()
+                    out[e.path] = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        pass
+    return out
+
+
+def signature(state: dict[str, tuple[int, int]]) -> str:
+    """Order-independent digest of a scan: changes when any file is added, removed or edited."""
+    h = hashlib.sha256()
+    for path in sorted(state):
+        h.update(f"{path}\0{state[path][0]}\0{state[path][1]}\n".encode())
+    return h.hexdigest()
+
+
+def read_memory(p: Path) -> Record | None:
+    try:
+        text = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    fm, body = _frontmatter(text)
+    meta = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
+    mtype = meta.get("type") or fm.get("type") or ""
+    desc = fm.get("description") or ""
+    as_of = (meta.get("as_of") or fm.get("as_of") or meta.get("modified") or "")[:10]
+    if not as_of:
+        as_of = datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d")
+    status = "retired" if (meta.get("status") or fm.get("status")) == "retired" else "active"
+    superseded = meta.get("superseded_by") or fm.get("superseded_by") or None
+    # Key by file stem: unique within the directory, and what [[links]] resolve to.
+    return Record(
+        key=f"memory:{p.stem}", kind="memory", title=desc or fm.get("name") or p.stem, body=body,
+        embed_text=f"{desc}\n{body}", source_path=str(p), type=mtype,
+        status=status, superseded_by=superseded if superseded not in ("", "none") else None,
+        as_of=as_of,
+    )
+
+
 def read_memories(memory_dir: Path | None = None) -> list[Record]:
     memory_dir = memory_dir or config.MEMORY_DIR
-    out = []
     if not memory_dir.exists():
-        return out
-    for p in sorted(memory_dir.glob("*.md")):
-        if p.name == "MEMORY.md":
-            continue
-        fm, body = _frontmatter(p.read_text(encoding="utf-8", errors="replace"))
-        name = fm.get("name") or p.stem
-        meta = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
-        mtype = meta.get("type") or fm.get("type") or ""
-        desc = fm.get("description") or ""
-        as_of = (meta.get("as_of") or fm.get("as_of") or meta.get("modified") or "")[:10]
-        if not as_of:
-            as_of = datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d")
-        status = "retired" if (meta.get("status") or fm.get("status")) == "retired" else "active"
-        superseded = meta.get("superseded_by") or fm.get("superseded_by") or None
-        out.append(Record(
-            key=f"memory:{name}", kind="memory", title=desc or name, body=body,
-            embed_text=f"{desc}\n{body}", source_path=str(p), type=mtype,
-            status=status, superseded_by=superseded if superseded not in ("", "none") else None,
-            as_of=as_of,
-        ))
-    return out
+        return []
+    recs = (read_memory(p) for p in sorted(memory_dir.glob("*.md")) if p.name != "MEMORY.md")
+    return [r for r in recs if r]
 
 
 def read_lessons(lessons_path: Path | None = None, audit_script: Path | None = None) -> list[Record]:
@@ -124,9 +161,3 @@ def read_lessons(lessons_path: Path | None = None, audit_script: Path | None = N
 
 def read_all() -> list[Record]:
     return read_lessons() + read_memories()
-
-
-def source_mtimes() -> float:
-    """Cheap change signal: max mtime across all source files."""
-    paths = [config.LESSONS_PATH, *config.MEMORY_DIR.glob("*.md")] if config.MEMORY_DIR.exists() else [config.LESSONS_PATH]
-    return max((p.stat().st_mtime for p in paths if p.exists()), default=0.0)

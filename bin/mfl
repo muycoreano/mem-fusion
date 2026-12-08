@@ -56,9 +56,9 @@ def main():
         pend = capture.load_pending()
         print(json.dumps({
             "db": str(config.DB_PATH), "items": q("SELECT COUNT(*) FROM items"),
-            "lessons_live": q("SELECT COUNT(*) FROM items WHERE kind='lesson' AND status IN ('active','promoted') AND superseded_by IS NULL"),
-            "memories_live": q("SELECT COUNT(*) FROM items WHERE kind='memory' AND status='active' AND superseded_by IS NULL"),
-            "missing_vectors": q("SELECT COUNT(*) FROM items WHERE embedded=0"),
+            "lessons_live": q("SELECT COUNT(*) FROM items WHERE kind='lesson' AND live=1"),
+            "memories_live": q("SELECT COUNT(*) FROM items WHERE kind='memory' AND live=1"),
+            "missing_vectors": q("SELECT COUNT(*) FROM items WHERE embedded=0 AND live=1"),
             "last_index": db.get_meta(con, "last_index", "never"),
             "pending": sum(e["status"] == "pending" for e in pend),
             "resolved": sum(e["status"] == "resolved" for e in pend),

@@ -34,4 +34,4 @@ def embed(texts: list[str], *, query: bool, timeout: float) -> list[list[float]]
 
 def warm() -> bool:
     """Load the model into memory so the first prompt of a session is fast."""
-    return embed(["warm"], query=True, timeout=10.0) is not None
+    return embed(["warm"], query=True, timeout=5.0) is not None

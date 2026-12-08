@@ -28,21 +28,29 @@ EMBED_MODEL  = os.environ.get("MFL_EMBED_MODEL", "nomic-embed-text")
 VECTOR_DIM   = 768
 KEEP_ALIVE   = "24h"          # keep the model warm: ~88 ms warm vs ~700 ms cold (measured 2026-12-06)
 EMBED_TIMEOUT_HOOK  = float(os.environ.get("MFL_EMBED_TIMEOUT", "0.6"))
-EMBED_TIMEOUT_INDEX = 30.0
+EMBED_TIMEOUT_INDEX = 60.0     # per batch of 64
 DOC_PREFIX   = "search_document: "   # nomic task prefixes; mem-fusion v0.5 omitted them
 QUERY_PREFIX = "search_query: "
 MAX_EMBED_CHARS = 6000
 
-# Retrieval. Thresholds chosen with eval/run_eval.py on 20 labeled queries (2026-12-06): see README.
+# Retrieval. Thresholds are cosine similarities of the embedding model, so they don't depend on corpus
+# size; MAX_INJECT and the char caps bound what a large store can inject. Check with eval/run_eval.py.
 RRF_K          = 60
 VEC_MIN_SIM    = float(os.environ.get("MFL_VEC_MIN_SIM", "0.62"))   # inject on vector alone at/above this
 VEC_FLOOR_SIM  = float(os.environ.get("MFL_VEC_FLOOR_SIM", "0.52")) # with a keyword hit, inject at/above this
 MAX_INJECT     = 3
 MAX_INJECT_CHARS = 1800
-SESSION_START_MAX_CHARS = 3000
+SESSION_START_MAX_CHARS = 6000  # hard cap on rules injected at session start; the rest are recalled per prompt
+HOOK_INDEX_BUDGET = {"SessionStart": 9.0, "Stop": 6.0}   # seconds from hook start (timeouts 15 s / 10 s); the rest runs in background
 
 # Freshness: volatile memory types lose rank with age; rules don't.
 HALF_LIFE_DAYS = {"project": 120, "reference": 365}
 LIVE_LESSON_STATUS = ("active", "promoted")
 
 DEFAULT_GROUPS = ["personal"]   # mem-fusion v0.4 schema, kept for future Constellation sync
+ROLE = os.environ.get("MFL_ROLE", "claude")   # stored in origin_node: who wrote the item
+
+# Housekeeping, so an install runs for years without growing without bound.
+SESSION_STATE_DAYS = 30       # per-session state files older than this are deleted
+PENDING_KEEP_DAYS = 180       # resolved and dismissed pending entries older than this are dropped
+LOG_MAX_BYTES = 1_000_000     # mfl.log rotates at this size, keeping 3 old files

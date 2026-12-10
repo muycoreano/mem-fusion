@@ -129,7 +129,7 @@ Hook timeouts are 15 s (SessionStart), 5 s (UserPromptSubmit) and 10 s (Stop). S
 
 Vector search is exact brute force: about 85 ms at 100k live items and 170 ms at 200k. Past a few hundred thousand items, a binary-quantized first pass would roughly halve it; below that, it isn't worth the extra table.
 
-**Tests.** 26 hermetic unit tests, no Ollama needed: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests`.
+**Tests.** 31 hermetic unit tests, no Ollama needed: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests`.
 
 ## Roadmap: 1.1 replicated memories
 
@@ -157,6 +157,7 @@ ln -s ~/code/mem-fusion/skills/<name> ~/.claude/skills/<name>
 |---|---|---|
 | [`mem-fusion`](skills/mem-fusion/SKILL.md) | Yes | Tells Claude what to do with what the hooks surface. It covers the same-turn correction protocol (fix the work, find the cause, record the lesson), the lessons-ledger format, keeping claims sourced, and memory hygiene. It ships the read-only audit (`scripts/audit_memory.py`), which the indexer also uses to parse the ledger, and `lessons.template.md` to start a ledger from. |
 | [`self-reflection`](skills/self-reflection/SKILL.md) | No | A daily unattended run that reads the day's sessions and the whole memory store (ledger, memories, CLAUDE.md, skills), finds what cost the user most, and fixes the rules itself. Each fix carries a criterion that the next run scores; a fix that misses twice is undone or replaced. Edits are made to staged copies, audited, backed up and then installed. Ships `scripts/digest.py` (session and store metrics), `scripts/run.sh` (the runner) and a prompt template. |
+| [`be-creative`](skills/be-creative/SKILL.md) | No | **Experimental.** Typed as `/be-creative <problem>`; Claude never starts it. For that one prompt, recall is turned inside out: mem-fusion injects memories that are *unrelated* to the problem (a random sample, minus keyword matches, kept from the 70th to 95th percentile of distance, spread across types, not repeated for 14 days), and Claude builds ideas by applying each memory's underlying principle to the problem. Lessons are not applied in this mode, and nothing is saved unless the user says "save". About 60 ms at 100,000 memories. `mfl far "<problem>"` gives the same set from the command line. |
 
 A skill in this folder is written for any user: no personal names, paths or domain data.
 

@@ -43,6 +43,15 @@ MAX_INJECT_CHARS = 1800
 SESSION_START_MAX_CHARS = 6000  # hard cap on rules injected at session start; the rest are recalled per prompt
 HOOK_INDEX_BUDGET = {"SessionStart": 9.0, "Stop": 6.0}   # seconds from hook start (timeouts 15 s / 10 s); the rest runs in background
 
+# /be-creative (experimental): distant-memory retrieval, see mfl/far.py and docs/design/be-creative.md.
+FAR_K          = int(os.environ.get("MFL_FAR_K", "5"))
+FAR_SAMPLE     = int(os.environ.get("MFL_FAR_SAMPLE", "2000"))    # items scored per run: bounds the cost
+FAR_BAND       = tuple(float(x) for x in os.environ.get("MFL_FAR_BAND", "0.70,0.95").split(","))
+FAR_COOLDOWN_DAYS = float(os.environ.get("MFL_FAR_COOLDOWN_DAYS", "14"))
+FAR_MIN_BODY   = 60                                                # skip stubs
+FAR_EXCLUDE    = tuple(t for t in os.environ.get("MFL_FAR_EXCLUDE", "").split(",") if t)   # types never served
+FAR_COMMAND    = "/be-creative"
+
 # Freshness: volatile memory types lose rank with age; rules don't.
 HALF_LIFE_DAYS = {"project": 120, "reference": 365}
 LIVE_LESSON_STATUS = ("active", "promoted")

@@ -18,6 +18,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from mfl import far as far_mod
 from mfl import capture, config, db, embed, hooks, index, search  # noqa: E402
 from mfl.sources import Record  # noqa: E402
 
@@ -252,6 +253,60 @@ class TestHooks(Base):
         self.assertTrue(d["systemMessage"].startswith("mem-fusion ▸ recalled"))
         self.assertEqual(d["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
         self.assertIn("<lesson", d["hookSpecificOutput"]["additionalContext"])
+
+
+class TestBeCreative(Base):
+    """/be-creative (experimental): distant, spread, non-lexical, rotating, one prompt only."""
+    def setUp(self):
+        super().setUp()
+        topics = ["sourdough starter feeding schedule and hydration", "marathon taper and carbohydrate loading",
+                  "kubernetes pod eviction under memory pressure", "watercolor wet-on-wet blooms and pigments",
+                  "tax-loss harvesting and the wash sale window", "chess endgame opposition with king and pawn",
+                  "beekeeping swarm prevention in early spring", "jazz voicings with rootless chords",
+                  "sailing upwind and tacking angles", "orchid repotting in bark medium"]
+        recs = [memory(f"m{i:02d}-{j}", f"{t}: note {j} about {t} with enough words to be substantial.",
+                       mtype=("user", "feedback", "project", "reference")[(i + j) % 4])
+                for i, t in enumerate(topics) for j in range(4)]
+        recs.append(memory("weekly-report", "The weekly report goes out on Fridays and few people read the report."))
+        index.run(records=recs, con=self.con)
+
+    def test_far_excludes_lexical_neighbors_and_spreads(self):
+        items, info = far_mod.far("how do we get people to read the weekly report", con=self.con, k=5, seed=7)
+        self.assertTrue(info["vector"])
+        self.assertEqual(len(items), 5)
+        self.assertNotIn("memory:weekly-report", [f.key for f in items])
+        self.assertEqual(len({(f.kind, f.type) for f in items}), 4)   # 4 types: all used before repeating
+
+    def test_same_seed_same_picks_and_cooldown_rotates(self):
+        q = "how do we get people to read the weekly report"
+        a, _ = far_mod.far(q, con=self.con, k=4, seed=11)
+        self.con.execute("DELETE FROM far_used")
+        b, _ = far_mod.far(q, con=self.con, k=4, seed=11)
+        self.assertEqual([f.key for f in a], [f.key for f in b])
+        c, _ = far_mod.far(q, con=self.con, k=4, seed=11)
+        self.assertFalse(set(f.key for f in b) & set(f.key for f in c))
+
+    def test_hook_overrides_one_prompt_only(self):
+        r = hooks.prompt_submit({"session_id": "s", "prompt": "/be-creative no, that's wrong: make the weekly report fun"})
+        self.assertIn("<mem-fusion-far", r["context"])
+        self.assertIn("EXPERIMENTAL", r["context"])
+        self.assertNotIn("<mem-fusion-correction", r["context"])
+        self.assertNotIn("<mem-fusion-recall", r["context"])
+        self.assertIn("be-creative (experimental)", r["status"])
+        r2 = hooks.prompt_submit({"session_id": "s", "prompt": "no, that's wrong: the weekly report goes out on Fridays"})
+        self.assertNotIn("<mem-fusion-far", r2["context"])
+        self.assertIn("<mem-fusion-correction", r2["context"])
+
+    def test_no_vectors_falls_back(self):
+        with mock.patch.object(embed, "embed", down_embed):
+            items, info = far_mod.far("make the weekly report fun", con=self.con, k=4, seed=3)
+        self.assertFalse(info["vector"])
+        self.assertEqual(len(items), 4)
+
+    def test_cost_is_bounded_by_sample(self):
+        with mock.patch.object(config, "FAR_SAMPLE", 12):
+            _, info = far_mod.far("make the weekly report fun", con=self.con, seed=5)
+        self.assertEqual(info["sampled"], 12)
 
 
 class TestScale(Base):

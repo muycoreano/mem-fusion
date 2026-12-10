@@ -20,7 +20,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from mfl import config, db, embed, hooks, index, search, sources  # noqa: E402
+from mfl import config, db, embed, far, hooks, index, search, sources  # noqa: E402
 
 WORDS = ("deploy rollback migration cache latency queue retry timeout schema index backup restore "
          "invoice budget forecast quarterly vendor contract renewal invoice audit compliance policy "
@@ -108,6 +108,7 @@ def bench(n_mem: int, n_les: int):
                 _, row["is_stale_ms"] = timed(index.is_stale, con)
                 q = "rollback after a failed migration on the replica"
                 (hits, _), row["search_ms"] = timed(search.search, q, con=con)
+                _, row["far_ms"] = timed(far.far, q, con=con, seed=1)
             ss, row["session_start_ms"] = timed(hooks.session_start, {"session_id": "bench"})
             row["session_start_ctx_chars"] = len(ss["context"])
             _, row["prompt_ms"] = timed(hooks.prompt_submit, {"session_id": "bench", "prompt": q})

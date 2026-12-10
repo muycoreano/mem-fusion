@@ -42,6 +42,12 @@ Optional: the self-reflection skill, a daily unattended review that improves the
 ln -s ~/code/mem-fusion/skills/self-reflection ~/.claude/skills/self-reflection
 ```
 
+Optional and experimental: `/be-creative`, which recalls distant memories instead of close ones for one prompt, to force new ideas. The hook support is built in; link the skill to enable the command:
+
+```
+ln -s ~/code/mem-fusion/skills/be-creative ~/.claude/skills/be-creative
+```
+
 ## 4. Sources
 
 mem-fusion indexes two kinds of files. Claude writes them through the skill; the indexer only reads them.

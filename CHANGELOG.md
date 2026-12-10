@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `/be-creative` (experimental), `skills/be-creative/`: for one prompt, the UserPromptSubmit hook injects distant memories (`mfl/far.py`) instead of recall and turns correction detection off; the skill turns them into ideas by forced connection. `mfl far "<problem>"` from the command line. Settings `MFL_FAR_K`, `MFL_FAR_SAMPLE`, `MFL_FAR_BAND`, `MFL_FAR_COOLDOWN_DAYS`, `MFL_FAR_EXCLUDE`. 13 ms at 10k memories, 59 ms at 100k.
 - `skills/self-reflection/`, an optional skill: a daily unattended run that reviews the day's sessions and the whole memory store, makes its own improvements with a criterion for each, and scores them the next day. Staged edits are audited and backed up before install.
 - `UPGRADE.md`: moving a v0.x install to 1.0. It covers backing up Qdrant, exporting memories to Markdown files with duplicates removed, removing v0.x, and updating skills and scheduled jobs that call the old MCP tools.
 

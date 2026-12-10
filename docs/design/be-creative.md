@@ -1,6 +1,6 @@
 # Design: the creativity skill (`/be-creative`)
 
-*Status: proposal for review. Nothing here is built.*
+*Status: decisions made 2026-12-10; ready to build. Experimental: the skill says so every time it runs.*
 
 ## Goal
 
@@ -14,10 +14,10 @@ The user has to ask for it explicitly. Claude never switches it on by itself.
 /be-creative how do we get people to actually read the weekly report?
 ```
 
-- The skill lives in `skills/creativity/`. Its `SKILL.md` frontmatter has `name: be-creative` and `disable-model-invocation: true`, so only the user's typed command loads it, never Claude's own judgment.
+- The skill lives in `skills/be-creative/`. Its `SKILL.md` frontmatter has `name: be-creative` and `disable-model-invocation: true`, so only the user's typed command loads it, never Claude's own judgment.
 - It installs like the other optional skills:
   ```
-  ln -s ~/code/mem-fusion/skills/creativity ~/.claude/skills/be-creative
+  ln -s ~/code/mem-fusion/skills/be-creative ~/.claude/skills/be-creative
   ```
 
 ## What it overrides, and for how long
@@ -29,7 +29,7 @@ The override lasts for **one prompt**, the one that starts with `/be-creative`. 
 | Recall (UserPromptSubmit) | Nearest memories and lessons, as `<mem-fusion-recall>` | **Distant** memories, as `<mem-fusion-far>` (below); no nearest recall |
 | Correction detection | On | **Off**: a brainstorm prompt saying "don't do the obvious" is not a correction |
 | Session-start rules | Injected | Unchanged: they were loaded at session start |
-| Lessons as constraints | Binding | **Still binding on the final answer.** Distance is for inspiration; a past mistake is still a mistake |
+| Lessons as constraints | Binding | **Not binding, for now.** Ideas are generated and scored without the ledger's rules. The answer says so, and the user applies judgment before acting on an idea |
 | Stop hook, indexing | On | On |
 
 The UserPromptSubmit hook sees the raw prompt, so it detects the mode by the leading `/be-creative`. That needs no state, and nothing can be left switched on by mistake.
@@ -60,7 +60,8 @@ The skill runs this itself when the hook didn't fire, and asks for a fresh set w
 Injected block:
 
 ```
-<mem-fusion-far seed="81723" sampled="2000" band="0.70-0.95">
+<mem-fusion-far seed="81723" sampled="2000" band="0.70-0.95" experimental="true">
+EXPERIMENTAL: /be-creative is an experimental mem-fusion mode. Tell the user so in the first line of the reply.
 Distant memories, chosen because they are unrelated to the problem. Use each as a source of a principle, not of facts.
 <far id="…" kind="memory" type="reference" distance="0.83">title: body, trimmed to 400 characters</far>
 …
@@ -69,12 +70,13 @@ Distant memories, chosen because they are unrelated to the problem. Use each as 
 
 ## The creative method (`SKILL.md`)
 
+0. **Disclose.** The reply's first line says: "Experimental: /be-creative pulls memories unrelated to the problem to force new ideas. Lessons are not applied in this mode."
 1. **Frame.** In one line, restate the problem, the hard constraints and what "solved" would look like. Write down the obvious answer first, in one line, so it can be beaten.
 2. **Abstract each stimulus.** For each distant memory, name the mechanism or principle under it, stripped of its subject. For example, "a rule that only fires at the point of use" or "a scarce resource rationed by a queue".
 3. **Force the connection.** Apply each principle to the problem and produce one idea per stimulus, even an odd one. Don't discard anything yet.
 4. **Converge.** Score each idea on:
    - **novelty:** how far it is from the obvious answer;
-   - **fit:** whether it meets the constraints and every live lesson;
+   - **fit:** whether it meets the problem's stated constraints (lessons are not applied in this mode);
    - **cost to try:** the smallest test that would show whether it works.
 
    Keep the best one to three.
@@ -82,10 +84,13 @@ Distant memories, chosen because they are unrelated to the problem. Use each as 
 6. **Stay honest.** Memories are inspiration, not sources. A fact taken from a stimulus has to be checked before it goes into the answer, as with any recall.
 
 Reply shape:
+- the experimental disclosure (step 0);
 - one line: the problem and the obvious answer;
 - a table: stimulus → principle → idea;
 - the developed pick;
 - an offer of another round with a new seed.
+
+**Saving.** Nothing from a `/be-creative` run is saved unless the user says to save it ("save", "save that", "save the second idea"). Then the kept idea becomes one memory: `type: project` (or what the user names), titled by the idea, with the problem, the idea, the stimulus titles that produced it and the date. The mode's prompt and its stimuli are never saved otherwise.
 
 ## Privacy and safety
 
@@ -123,12 +128,13 @@ Tests:
 - the fallbacks work with no vectors and with a tiny store;
 - at 100k items, `far()` stays under 50 ms.
 
-Measuring creativity, in the eval harness: embed the developed idea and the obvious answer, and report how far apart they are. That gives a novelty number per run. Usefulness is the user's call; the skill asks for a one-word rating that the self-reflection skill can read.
+Measuring creativity, in the eval harness: embed the developed idea and the obvious answer, and report how far apart they are. That gives a novelty number per run. Usefulness is the user's call: an idea the user saves counts as kept.
 
-## Decisions for review
+## Decisions (2026-12-10)
 
-1. **Scope.** The override covers one prompt (proposed), or stays on until `/be-creative off`?
-2. **Lessons.** Still binding on the final answer (proposed), or suspended too, for a free brainstorm?
-3. **Distance band.** 70th–95th percentile (proposed), or the extreme tail, closer to your literal "least related"?
-4. **Store results.** Keep a record of which stimuli produced ideas the user kept, to tune the band (proposed: only the `far_used` timestamps, nothing else), or save the kept ideas themselves as memories?
-5. **Name.** Folder `skills/creativity/`, command `/be-creative` (proposed), or a folder named `be-creative` so the two names match?
+1. **Scope:** one prompt. The next prompt is normal again.
+2. **Lessons:** not binding for now. To be revisited once there is a record of kept ideas.
+3. **Distance:** the 70th–95th percentile band, not the extreme tail.
+4. **Saving:** only when the user says to save. Otherwise the only thing stored is the `far_used` timestamps that rotate stimuli.
+5. **Name:** folder and skill are both `be-creative`, for now.
+6. **Disclosure:** experimental. The injected block says so, and so does the first line of every reply.

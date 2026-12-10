@@ -76,7 +76,7 @@ mem-fusion ▸ ERROR in UserPromptSubmit: … (see ~/.local/share/mem-fusion/log
 
 **The skill tells Claude what to do with what the hooks surface.** The bundled `skills/mem-fusion/` defines the same-turn correction protocol (fix the work, find the cause, record the lesson), the ledger format, rules for keeping claims sourced, and memory hygiene. It includes a read-only audit, `skills/mem-fusion/scripts/audit_memory.py`.
 
-**Optional: daily self-reflection.** `skills/self-reflection/` adds an unattended daily run. It reads the day's sessions and the whole memory store, fixes the rules itself, and scores each fix the next day against a stated criterion; a fix that misses twice is undone or replaced. Changes are audited and backed up before they are installed. See its `SKILL.md`.
+Optional skills that build on this are listed under [Skills](#skills).
 
 **It is built to run for years.**
 
@@ -144,6 +144,21 @@ Other assistants, for example a Grok or Gemini agent, become **replicas** of the
 - **Read-back.** After each decision the master rewrites a single `digest.md` listing decisions and accepted memories. It is the only file replicas read.
 
 No server, daemon, network code or new dependency. The design estimates about 215 lines of code.
+
+## Skills
+
+`skills/` holds Claude Code skills that make use of mem-fusion. Each is a folder with a `SKILL.md`; install one by linking it into `~/.claude/skills/`:
+
+```
+ln -s ~/code/mem-fusion/skills/<name> ~/.claude/skills/<name>
+```
+
+| Skill | Required | What it does |
+|---|---|---|
+| [`mem-fusion`](skills/mem-fusion/SKILL.md) | Yes | Tells Claude what to do with what the hooks surface. It covers the same-turn correction protocol (fix the work, find the cause, record the lesson), the lessons-ledger format, keeping claims sourced, and memory hygiene. It ships the read-only audit (`scripts/audit_memory.py`), which the indexer also uses to parse the ledger, and `lessons.template.md` to start a ledger from. |
+| [`self-reflection`](skills/self-reflection/SKILL.md) | No | A daily unattended run that reads the day's sessions and the whole memory store (ledger, memories, CLAUDE.md, skills), finds what cost the user most, and fixes the rules itself. Each fix carries a criterion that the next run scores; a fix that misses twice is undone or replaced. Edits are made to staged copies, audited, backed up and then installed. Ships `scripts/digest.py` (session and store metrics), `scripts/run.sh` (the runner) and a prompt template. |
+
+A skill in this folder is written for any user: no personal names, paths or domain data.
 
 ## License
 

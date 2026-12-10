@@ -238,9 +238,12 @@ def audit_memory(memory_dir, today, report):
         if age > limit:
             report.add("WARN", where, f"{age} days old ({basis}); {mtype or 'untyped'} memories get rechecked after {limit}")
 
-        for label, lines in group_hits(privacy_hits(body, body_line)).items():
-            report.add("WARN", where, f"privacy: {label} on line(s) {', '.join(map(str, lines))}; "
-                                      "point to the domain skill instead of storing the value")
+        # metadata.public: true declares the memory holds only public data (market prices,
+        # published figures), so the personal-data heuristics are skipped for it.
+        if str(metadata.get("public", "")).lower() not in ("true", "yes"):
+            for label, lines in group_hits(privacy_hits(body, body_line)).items():
+                report.add("WARN", where, f"privacy: {label} on line(s) {', '.join(map(str, lines))}; "
+                                          "point to the domain skill instead of storing the value")
 
     audit_index(memory_dir, files, stems, report)
 

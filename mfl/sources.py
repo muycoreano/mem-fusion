@@ -1,6 +1,6 @@
 """Read the sources of truth: Claude memory files and the lessons ledger.
 
-Lessons are parsed by the bundled skill script (`skill/scripts/audit_memory.py --dump-lessons`), so
+Lessons are parsed by the bundled skill script (`skills/mem-fusion/scripts/audit_memory.py --dump-lessons`), so
 there is exactly one parser for the ledger format.
 """
 import hashlib

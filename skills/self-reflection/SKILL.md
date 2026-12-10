@@ -1,0 +1,71 @@
+---
+name: self-reflection
+description: Optional mem-fusion add-on. A daily, unattended self-review in which Claude reads the day's sessions and its whole memory store, finds what cost the user most, fixes the rules itself, and scores each fix the next day against a stated criterion. Use it when the user asks to set up, run, tune or read the self-reflection job or its log, asks "how are you improving", "what did you learn", or wants Claude to review and improve its own work on a schedule.
+---
+
+# Self-reflection
+
+mem-fusion makes sure a correction is recorded and brought back when it matters. Self-reflection closes the loop: once a day it checks whether the recorded rules actually changed behavior, and changes them when they didn't. Every improvement carries a criterion, and the next run scores it. An improvement that misses twice is undone or replaced, not repeated.
+
+It is optional and needs the mem-fusion skill and hooks installed.
+
+## The daily loop
+
+| Step | What | Uses |
+|---|---|---|
+| Gather | The last 24 hours of sessions and the whole memory store | `scripts/digest.py`: transcripts, the correction detector from `mfl.capture`, the mem-fusion audit on every memory folder |
+| Score | Yesterday's improvements against their own criteria | `log.md` |
+| Reflect | Today's costliest patterns and their root causes; the store's contradictions, stale facts, duplicates, recurring lessons, rules that never trigger | The ledger, memory, CLAUDE.md, skills |
+| Improve | One change per finding, in the home the mem-fusion routing gives it, each with a checkable criterion | Staged copies, audited before install |
+| Record | One entry in `log.md`, newest first | |
+| Notify | One line: score and headline | Desktop notification |
+
+**Metrics** (from `digest.py`, comparable day to day):
+- `corrections`: corrections in prompts the user typed (scheduled prompts are never counted);
+- `replies_over_150_words`, `reply_words_median`;
+- `tool_errors`;
+- `audit_errors`, `audit_warnings`, `lessons_recurring` across the store.
+
+A good criterion names one of these with a target ("replies_over_150_words ≤ 2"), or a check a reader of the transcripts can settle ("no correction about X").
+
+## Why staged copies
+
+An unattended Claude Code run can't write under `~/.claude`. So `run.sh` copies the files the run may change (the ledger, every non-empty memory folder, and any `SR_TARGETS` such as `CLAUDE.md` or a skill) into `stage/`. Claude edits those, and after the run `run.sh`:
+1. audits every staged memory folder with the ledger;
+2. if the audit passes, backs up each live file it will replace to `logs/backup-<date>/`;
+3. installs what changed.
+
+A staged set with audit errors is not installed, and the run exits 2. Every change can be reverted from the backup.
+
+## Install
+
+```
+mkdir -p ~/.local/share/mem-fusion/self-reflection
+~/code/mem-fusion/skills/self-reflection/scripts/run.sh     # first run creates PROMPT.md and log.md there, then runs
+```
+
+`PROMPT.md` in the working folder is yours to edit: add what this user cares about, the files the run may change, and where to publish the log (step 6). The runner fills `{{SR_HOME}}` and `{{REPO}}`.
+
+Configuration, all optional:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SR_HOME` | `~/.local/share/mem-fusion/self-reflection` | Working folder: PROMPT.md, log.md, logs/ |
+| `SR_TARGETS` | `CLAUDE.md` | Files under `~/.claude` the run may change besides the ledger and memory (always included), staged and installed |
+| `SR_EDIT` | none | Other paths it may edit in place, as permission globs |
+| `SR_TOOLS` | none | Extra tools to allow, e.g. a docs connector's read and update tools to publish the log |
+
+Schedule it daily. On macOS, a launchd agent (`~/Library/LaunchAgents/<label>.plist`) with `ProgramArguments` set to `run.sh` and a `StartCalendarInterval` of one evening time; launchd runs a missed job when the machine wakes. Elsewhere, cron:
+
+```
+7 21 * * *  SR_HOME=$HOME/.local/share/mem-fusion/self-reflection $HOME/code/mem-fusion/skills/self-reflection/scripts/run.sh
+```
+
+Pick an evening time so the day's sessions are in.
+
+## Boundaries
+
+- The run changes only the staged files, its own log and prompt, and any paths named in `SR_EDIT`. It never changes settings, hooks or the scripts that grant its permissions. It never sends, publishes or messages anything except where `PROMPT.md` says to publish the log.
+- Memories and lessons are retired, never deleted.
+- The log describes behavior only: no secrets, account details, amounts or personal data.
+- When a reflection conflicts with what the user said, the user wins. Record the conflict instead of resolving it quietly.

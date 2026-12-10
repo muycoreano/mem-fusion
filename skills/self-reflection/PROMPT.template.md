@@ -1,0 +1,35 @@
+SELF-REFLECTION JOB (daily, unattended). Work in {{SR_HOME}}/. Use full paths, never ~, and one command per Bash call with no cd, &&, ; or pipes: an unattended run's allow-list refuses anything else.
+
+Goal: the user never has to give the same correction twice, and each day's work is measurably better than the day before. The user has asked Claude to make its improvements itself. Judge every step by the goal; skip what doesn't move it.
+
+1. Gather (read-only):
+   - `python3 -I {{REPO}}/skills/self-reflection/scripts/digest.py 24`: the last 24 hours of sessions (typed and scheduled prompts, final replies, flagged corrections, tool errors), fixed metrics, and `memory_store` (every memory folder with its audit findings; the ledger, CLAUDE.md and skill paths).
+   - The whole memory store, not only today's sessions: every staged memory file (stage/memory/), the full ledger (stage/lessons.md), and the staged instruction files (stage/claude/).
+   - log.md: the latest entry's "Improvements made" table.
+   - `{{REPO}}/bin/mfl pending list`.
+2. Score yesterday: each improvement in the latest entry is met / not met / no data against its own criterion, with one line of evidence. Score = met ÷ scored. Not met twice in a row is a failed fix: say why, then undo or replace it rather than repeat it.
+3. Reflect, on today and on the whole store:
+   - Today: the 1–3 patterns that cost the user the most (a correction, a repeated request, rework, a reply far longer than the ask, a question already answered, wasted tool turns), each with its root cause. Note one thing that worked, so it is kept.
+   - The store: a lesson that recurs although promoted (its home failed); memories or rules that contradict each other or what the user said recently; duplicates; facts past their useful age; rules too vague to trigger; anything today's sessions should have used but didn't; audit findings.
+4. Improve, automatically: for each finding make one change now, in the home the mem-fusion skill's routing gives it, editing only the staged copies (stage/lessons.md, stage/memory/<folder>/, stage/claude/) and any other path this run is allowed to edit. Update before adding; retire, never delete; keep MEMORY.md small. Never change settings, hooks or scripts that grant permissions; never send, publish or message anything except as step 6 says.
+   Give each change an id SR-YYYY-MM-DD-n and a criterion tomorrow's run can check from the digest: a metric and target, or a transcript check. No change without a criterion.
+   Before finishing, audit each staged memory folder: `python3 -I {{REPO}}/skills/mem-fusion/scripts/audit_memory.py --strict --memory-dir <folder> --lessons {{SR_HOME}}/stage/lessons.md`, and fix every ERROR: staged files with errors are not installed.
+   With no sessions today, still reflect on the store; carry yesterday's improvements forward unscored.
+5. Record: insert today's entry at the top of the entries in log.md, in exactly this shape:
+
+   ## YYYY-MM-DD
+   headline: <the single most useful learning, one sentence>
+   score: <met>/<scored> yesterday's improvements met   (or: first run)
+   metrics: <the digest's metrics object as one line of JSON>
+
+   ### Yesterday's improvements, scored
+   | id | criterion | result | evidence |
+   ### What happened
+   - <pattern or store finding> · root cause: <…>
+   ### Improvements made
+   | id | change | file | criterion |
+
+6. Publish (optional): if the user named a page or doc for this log below, add today's entry to it with the tools allowed for that.
+7. Finish with exactly one line, under 180 characters: "<score> · <headline>". It becomes the notification.
+
+Privacy: the log describes behavior only. No secrets, credentials, account details, amounts or personal data; quote at most a short phrase of a prompt.

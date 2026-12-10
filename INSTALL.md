@@ -26,22 +26,28 @@ The index is fixed at 768 dimensions (`VECTOR_DIM` in `mfl/config.py`), which ma
 
 ## 3. Skill and lessons ledger
 
-mem-fusion ships a Claude Code skill, `skill/`, that tells Claude what to do with what the hooks surface: record a correction as a lesson in the same turn, keep memory files clean, and keep claims sourced. Install it with a symlink, so `git pull` updates it, and create your ledger from the template. The ledger is kept outside the repo because it is yours:
+mem-fusion ships a Claude Code skill, `skills/mem-fusion/`, that tells Claude what to do with what the hooks surface: record a correction as a lesson in the same turn, keep memory files clean, and keep claims sourced. Install it with a symlink, so `git pull` updates it, and create your ledger from the template. The ledger is kept outside the repo because it is yours:
 
 ```bash
-ln -s ~/code/mem-fusion/skill ~/.claude/skills/mem-fusion
+ln -s ~/code/mem-fusion/skills/mem-fusion ~/.claude/skills/mem-fusion
 mkdir -p ~/.claude/mem-fusion
-cp -n ~/code/mem-fusion/skill/lessons.template.md ~/.claude/mem-fusion/lessons.md
+cp -n ~/code/mem-fusion/skills/mem-fusion/lessons.template.md ~/.claude/mem-fusion/lessons.md
 ```
 
 `cp -n` never overwrites an existing ledger. Check the setup with `python3 -I ~/.claude/skills/mem-fusion/scripts/audit_memory.py`.
+
+Optional: the self-reflection skill, a daily unattended review that improves the rules and measures the result. Link it beside the core skill; its `SKILL.md` covers configuration and scheduling:
+
+```
+ln -s ~/code/mem-fusion/skills/self-reflection ~/.claude/skills/self-reflection
+```
 
 ## 4. Sources
 
 mem-fusion indexes two kinds of files. Claude writes them through the skill; the indexer only reads them.
 
 - **Memory files** (required): Claude Code's auto-memory directory, by default `~/.claude/projects/<home-slug>/memory/*.md`, where `<home-slug>` is your home path with `/` replaced by `-`. Each file has frontmatter with `name`, `description` and `metadata.type`. The optional fields `as_of`, `status: retired` and `superseded_by` control freshness.
-- **Lessons ledger:** `~/.claude/mem-fusion/lessons.md` (`MFL_LESSONS`), one block per mistake with its cause and a prevention rule. The format is in `skill/SKILL.md`. It is parsed by the bundled `skill/scripts/audit_memory.py --dump-lessons`. Live lessons (`active` and `promoted`) are injected at every session start.
+- **Lessons ledger:** `~/.claude/mem-fusion/lessons.md` (`MFL_LESSONS`), one block per mistake with its cause and a prevention rule. The format is in `skill/SKILL.md`. It is parsed by the bundled `skills/mem-fusion/scripts/audit_memory.py --dump-lessons`. Live lessons (`active` and `promoted`) are injected at every session start.
 
 ## 5. Build the index
 
@@ -92,7 +98,7 @@ Every path and threshold is in `mfl/config.py`, and each can be overridden with 
 | `MFL_DB`, `MFL_PENDING`, `MFL_SESSIONS_DIR`, `MFL_LOG` | under `MFL_DATA_DIR` |
 | `MFL_MEMORY_DIR` | `~/.claude/projects/<home-slug>/memory` |
 | `MFL_LESSONS` | `~/.claude/mem-fusion/lessons.md` |
-| `MFL_AUDIT` | the bundled `skill/scripts/audit_memory.py` |
+| `MFL_AUDIT` | the bundled `skills/mem-fusion/scripts/audit_memory.py` |
 | `MFL_OLLAMA_URL` | `http://127.0.0.1:11434` |
 | `MFL_EMBED_MODEL` | `nomic-embed-text` |
 | `MFL_EMBED_TIMEOUT` | `0.6` s in hooks; on timeout, keyword search is used instead |

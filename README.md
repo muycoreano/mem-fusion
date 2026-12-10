@@ -74,7 +74,9 @@ mem-fusion ▸ ERROR in UserPromptSubmit: … (see ~/.local/share/mem-fusion/log
 - **Freshness:** `project` and `reference` memories lose half their rank every 120 and 365 days. Retired and superseded items are never returned.
 - **Ollama down:** search falls back to keyword hits, and missing vectors are filled in on the next run.
 
-**The skill tells Claude what to do with what the hooks surface.** The bundled `skill/` defines the same-turn correction protocol (fix the work, find the cause, record the lesson), the ledger format, rules for keeping claims sourced, and memory hygiene. It includes a read-only audit, `skill/scripts/audit_memory.py`.
+**The skill tells Claude what to do with what the hooks surface.** The bundled `skills/mem-fusion/` defines the same-turn correction protocol (fix the work, find the cause, record the lesson), the ledger format, rules for keeping claims sourced, and memory hygiene. It includes a read-only audit, `skills/mem-fusion/scripts/audit_memory.py`.
+
+**Optional: daily self-reflection.** `skills/self-reflection/` adds an unattended daily run. It reads the day's sessions and the whole memory store, fixes the rules itself, and scores each fix the next day against a stated criterion; a fix that misses twice is undone or replaced. Changes are audited and backed up before they are installed. See its `SKILL.md`.
 
 **It is built to run for years.**
 

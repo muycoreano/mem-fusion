@@ -339,7 +339,7 @@ class BundledSkillTests(unittest.TestCase):
 
     def test_template_and_one_lesson_parse(self):
         from mfl import sources
-        tmpl = (ROOT / "skill/lessons.template.md").read_text()
+        tmpl = (ROOT / "skills/mem-fusion/lessons.template.md").read_text()
         lesson = ("### L-0001 · deploy · Rolled back without checking the migration\n"
                   "- **date:** 2026-01-10\n- **as_of:** 2026-01-10\n- **status:** active\n"
                   "- **seen:** 1 (last 2026-01-10)\n- **triggers:** rollback a deploy; database migration\n"
@@ -355,7 +355,7 @@ class BundledSkillTests(unittest.TestCase):
         self.assertIn("migrations", recs[0].body)
 
     def test_skill_has_no_personal_paths(self):
-        text = "".join(p.read_text() for p in (ROOT / "skill").rglob("*") if p.is_file() and p.suffix in (".md", ".py"))
+        text = "".join(p.read_text() for p in (ROOT / "skills").rglob("*") if p.is_file() and p.suffix in (".md", ".py", ".sh"))
         self.assertNotIn("/Users/", text)
         self.assertNotIn("make-claude-better", text)
 

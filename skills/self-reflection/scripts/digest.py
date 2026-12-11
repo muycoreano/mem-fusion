@@ -9,7 +9,9 @@ Prints JSON:
 - memory_store: every memory folder with its audit summary and findings, and the
   paths of the lessons ledger, CLAUDE.md and the installed skills;
 - sessions: per session, the prompts (typed by the user or sent by a scheduled
-  job), Claude's final reply to each, flagged corrections and tool errors.
+  job) with the time each was sent (`at`, UTC), Claude's final reply to each,
+  flagged corrections and tool errors. A turn that a resumed or forked session
+  repeats in a second file is counted once.
 Text is trimmed; nothing is written anywhere.
 """
 import calendar, json, sys, time
@@ -38,13 +40,19 @@ since = time.time() - HOURS * 3600
 root = Path.home() / ".claude/projects"
 cut = lambda s, n: s if len(s) <= n else s[:n] + "…"
 
+# Tool errors that are a permission refusal: in an unattended run each one is a lost turn
+# that a better-worded job prompt would have avoided, unlike a network or tool fault.
+_REFUSED = re.compile(r"requires approval|requested permissions|was blocked|haven'?t granted|denied by", re.I)
+
 sessions, m = [], dict(sessions=0, prompts=0, corrections=0, tool_calls=0, tool_errors=0,
-                       reply_words_median=0, replies_over_150_words=0)
+                       tool_errors_refused=0, reply_words_median=0, replies_over_150_words=0,
+                       linked_replies_over_100_words=0)
 words = []
+seen_turns = set()      # a resumed or forked session repeats earlier turns in a new file: count each once
 for f in sorted(root.glob("*/*.jsonl")):
     if f.stat().st_mtime < since or "scratchpad" in f.parent.name:
         continue
-    turns, cur, errs = [], None, []
+    turns, cur, errs, calls = [], None, [], 0
     for line in f.open():
         try:
             d = json.loads(line)
@@ -63,9 +71,16 @@ for f in sorted(root.glob("*/*.jsonl")):
             # Only prompts the user typed can be corrections; scheduled (sdk) prompts and
             # injected text are instructions, not feedback.
             human = (d.get("origin") or {}).get("kind") == "human" or d.get("promptSource") == "typed"
-            cur = {"prompt": cut(text, 600), "by": "user" if human else "scheduled",
+            cur = {"at": ts[:16], "prompt": cut(text, 600), "by": "user" if human else "scheduled",
                    "correction": is_correction(text) if human else [], "reply": ""}
-            turns.append(cur)
+            key = (ts, text[:200])
+            if ts and key in seen_turns:
+                cur["dup"] = True                       # already counted from another file
+            else:
+                seen_turns.add(key)
+                turns.append(cur)
+        elif cur is not None and cur.get("dup"):
+            continue                                    # tool calls and errors of a repeated turn
         elif d.get("type") == "user" and isinstance(c, list):
             for b in c:
                 if b.get("type") == "tool_result" and b.get("is_error"):
@@ -73,7 +88,7 @@ for f in sorted(root.glob("*/*.jsonl")):
         elif d.get("type") == "assistant" and isinstance(c, list):
             for b in c:
                 if b.get("type") == "tool_use":
-                    m["tool_calls"] += 1
+                    calls += 1
                 elif b.get("type") == "text" and cur is not None and b.get("text", "").strip():
                     cur["reply"] = b["text"]            # last text of the turn = final reply
     if not turns or turns[0]["prompt"].startswith("SELF-REFLECTION JOB"):   # the job's own runs
@@ -82,12 +97,16 @@ for f in sorted(root.glob("*/*.jsonl")):
         n = len(t["reply"].split())
         words.append(n)
         m["replies_over_150_words"] += n > 150
+        # A reply that links to its result and still runs long is restating what the link holds.
+        m["linked_replies_over_100_words"] += n > 100 and "http" in t["reply"]
         t["reply_words"] = n
         t["reply"] = cut(t["reply"], 900)
     m["sessions"] += 1
     m["prompts"] += len(turns)
     m["corrections"] += sum(bool(t["correction"]) for t in turns)
+    m["tool_calls"] += calls        # added here so the job's own run, skipped above, is not counted
     m["tool_errors"] += len(errs)
+    m["tool_errors_refused"] += sum(bool(_REFUSED.search(e)) for e in errs)
     sessions.append({"project": f.parent.name, "session": f.stem[:8], "turns": turns, "tool_errors": errs[:15]})
 if words:
     m["reply_words_median"] = sorted(words)[len(words) // 2]

@@ -131,7 +131,11 @@ Vector search is exact brute force: about 85 ms at 100k live items and 170 ms at
 
 **Tests.** 31 hermetic unit tests, no Ollama needed: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests`.
 
-## Roadmap: 1.1 replicated memories
+## Roadmap
+
+The full roadmap, with the research behind it, is in [docs/ROADMAP.md](docs/ROADMAP.md). In short: 1.0.3 fixes correction false alarms and compaction loss; 1.1 enforces lessons at the point of use (PreToolUse guards, recurrence detection, subagent coverage, plugin packaging); 1.2 publishes a benchmark of whether corrections stick; 1.3 adds freshness checks and contradiction flags; 1.4 brings replicated memories, described below.
+
+### Replicated memories (planned for 1.4)
 
 *Planned; not built yet. Design: [docs/design/replicas-1.1.md](docs/design/replicas-1.1.md).*
 

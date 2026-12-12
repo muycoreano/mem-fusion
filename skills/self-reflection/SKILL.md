@@ -21,6 +21,7 @@ It is optional and needs the mem-fusion skill and hooks installed.
 | Notify | One line: score and headline | Desktop notification |
 
 **Metrics** (from `digest.py`, comparable day to day):
+- `prompts_user`: prompts the user typed, out of `prompts` (which also counts scheduled jobs);
 - `corrections`: corrections in prompts the user typed (scheduled prompts are never counted);
 - `replies_over_150_words`, `reply_words_median`;
 - `linked_replies_over_100_words`: replies that link to their result and still run long, which usually means the reply restates what the link holds;
@@ -30,6 +31,8 @@ It is optional and needs the mem-fusion skill and hooks installed.
 A good criterion names one of these with a target ("replies_over_150_words ≤ 2"), or a check a reader of the transcripts can settle ("no correction about X"). Pick the narrowest metric the change can move: a fix to job prompts is judged by `tool_errors_refused`, not by all tool errors, which include network faults no rule prevents.
 
 Every turn in the digest carries the time it was sent (`at`). An improvement is scored only on turns sent after it was installed, which is the time the previous entry was written, not its date: a run made just after midnight leaves a full day of turns to score that evening. Turns that a resumed or forked session repeats in a second transcript file are counted once.
+
+An improvement is also scored only on the kind of turn it governs. A rule about how Claude replies to the user, or one judged by the absence of a correction, is "no data" on a day when `prompts_user` is 0: scheduled jobs running cleanly cannot show that it held, and counting it as met inflates the score. A rule about job prompts is scored on the scheduled turns.
 
 ## Why staged copies
 

@@ -4,7 +4,7 @@ sessions plus the state of the whole memory store.
     python3 -I digest.py [hours=24]
 
 Prints JSON:
-- metrics: fixed numbers, comparable day to day (corrections, long replies, tool
+- metrics: fixed numbers, comparable day to day (prompts typed by the user, corrections, long replies, tool
   errors, memory audit errors and warnings, recurring lessons);
 - memory_store: every memory folder with its audit summary and findings, and the
   paths of the lessons ledger, CLAUDE.md and the installed skills;
@@ -44,7 +44,7 @@ cut = lambda s, n: s if len(s) <= n else s[:n] + "…"
 # that a better-worded job prompt would have avoided, unlike a network or tool fault.
 _REFUSED = re.compile(r"requires approval|requested permissions|was blocked|haven'?t granted|denied by", re.I)
 
-sessions, m = [], dict(sessions=0, prompts=0, corrections=0, tool_calls=0, tool_errors=0,
+sessions, m = [], dict(sessions=0, prompts=0, prompts_user=0, corrections=0, tool_calls=0, tool_errors=0,
                        tool_errors_refused=0, reply_words_median=0, replies_over_150_words=0,
                        linked_replies_over_100_words=0)
 words = []
@@ -103,6 +103,8 @@ for f in sorted(root.glob("*/*.jsonl")):
         t["reply"] = cut(t["reply"], 900)
     m["sessions"] += 1
     m["prompts"] += len(turns)
+    # With none typed by the user, the day says nothing about rules for replying to them.
+    m["prompts_user"] += sum(t["by"] == "user" for t in turns)
     m["corrections"] += sum(bool(t["correction"]) for t in turns)
     m["tool_calls"] += calls        # added here so the job's own run, skipped above, is not counted
     m["tool_errors"] += len(errs)

@@ -34,4 +34,5 @@ jobs:
       - run: .venv/bin/python -I -W error::ResourceWarning -m unittest discover -s tests
       - name: Quality scorecard
         if: always()
+        shell: bash   # with pipefail, so a failed gate is not hidden by tee
         run: .venv/bin/python -I eval/quality/run.py --sizes 0,1000 | tee -a "$GITHUB_STEP_SUMMARY"

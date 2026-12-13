@@ -1,0 +1,30 @@
+# Unit tests and the quality gate (tests/test_quality.py) on every pull request and on main.
+# Hermetic: recorded vectors and temporary stores, so no Ollama and no network beyond pip.
+name: tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install sqlite-vec
+      - run: python -I -W error::ResourceWarning -m unittest discover -s tests
+        env:
+          MFL_NO_REEXEC: "1"
+      - name: Quality scorecard
+        if: always()
+        run: python -I eval/quality/run.py --sizes 0,1000 >> "$GITHUB_STEP_SUMMARY"
+        env:
+          MFL_NO_REEXEC: "1"

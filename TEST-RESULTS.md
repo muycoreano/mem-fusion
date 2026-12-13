@@ -35,6 +35,53 @@ hybrid       min=0.62 floor=0.52   recall=20/23=87%  precision=20/39=51%  noise_
 {"memories": 100000, "lessons": 10000, "session_start_ms": 491, "prompt_ms": 156, "stop_ms": 476, "stop_after_edit_ms": 678, "session_start_ctx_chars": 6377, "db_mb": 531, "audit_ms": 146971}
 ```
 
+## Quality suite (2026-12-13)
+
+`python -I eval/quality/run.py --sizes 0,1000,10000`: one scorecard for the five things mem-fusion has to get right. It drives the hooks the way Claude Code does, against temporary stores built from a labeled, invented corpus (`eval/quality/corpus.py`: 28 memories, 12 lessons, 52 prompts, 80 messages labeled as corrections or not). `eval/quality/thresholds.json` holds a floor or ceiling for each gated number, and `tests/test_quality.py` runs the same suites at small sizes, so the unit tests and CI fail on a regression.
+
+The numbers need no Ollama: `eval/quality/vectors.bin` holds the vectors `nomic-embed-text` produced for every labeled text, and the suite replays them. `--embedder ollama` asks the live model instead and gave the same recall, accuracy and learning figures on the day. After changing the corpus, or the text mem-fusion embeds for an item, rerun with `--record`.
+
+| Area | Metric | Value | Gate |
+|---|---|---:|---|
+| Recall | Expected items injected, prompts using the item's words | 91% | ≥ 90% |
+| | Expected items injected, paraphrased prompts | 52% | ≥ 52% |
+| | Expected items injected, an outdated twin in the store | 80% | ≥ 80% |
+| | Mean reciprocal rank of the first expected item, before the gate | 0.69 | ≥ 0.68 |
+| Accuracy | Injected items that were expected or an accepted neighbor | 41% | ≥ 40% |
+| | Irrelevant prompts that got an injection | 1 of 10 | ≤ 10% |
+| | Retired or superseded items served | 0 | 0 |
+| | Edits taking effect by the next session (edit, retire, delete, supersede, add, newest first) | 6 of 6 | all |
+| Learning | Correction detector precision / recall on 80 labeled messages | 94% / 75% | ≥ 93% / ≥ 75% |
+| | Recorded correction recalled by a later, differently worded prompt (12 cases) | 12 of 12 | all |
+| | Unrecorded correction queued, shown next session, cleared when resolved | 5 of 5 | all |
+| Scale | Recall kept with 1,000 / 10,000 unrelated items | 97% / 97% | ≥ 97% |
+| | Prompt hook p95 at 1,000 / 10,000 items | 6 ms / 20 ms | ≤ 150 / 300 ms |
+| | Stop hook after one edit at 1,000 / 10,000 | 12 ms / 60 ms | ≤ 300 / 900 ms |
+| | SessionStart at 1,000 / 10,000 | 36 ms / 430 ms | ≤ 500 ms / **known defect** |
+| Parallel | 12 sessions claim one step: winners | 1 | exactly 1 |
+| | 12 sessions each claim and finish their own step: lost updates | 0 | 0 |
+| | Index runs and hooks from 12 processes while files change: crashes, bad rows, hook errors | 0 / 0 / 0 | 0 |
+| | 12 sessions end together, each with an unrecorded correction: lost | 0 to 4 | **known defect** |
+| | Write guard with 20 leases held: wrong answers, p95 | 0, 0.9 ms | 0, ≤ 30 ms |
+
+Timings are in-process on an Apple M1 Max and exclude the embedder (about 90 ms per prompt).
+
+**What the first run found.**
+- **Corrections are lost when sessions end together.** `capture.add_pending` reads, rewrites and renames `pending.jsonl` through one shared `pending.tmp`, with no lock. With 12 Stop hooks at once, up to 4 of 12 corrections never reached the queue, and a Stop hook sometimes reported `FileNotFoundError`.
+- **SessionStart cost now grows with the store.** Building the workstream board opens every memory file (`work.all_open`): 430 ms at 10,000 memories, most of the hook. The table above this section has 43 ms at that size, measured before workstreams existed.
+- **Recall is weak on paraphrase and precision is low.** About half of the paraphrased prompts miss, and three of five injected items are not the wanted one. This matches the 20-prompt eval above (87% recall, 51% precision) on a public corpus that anyone can rerun.
+- **The detector misses polite and indirect corrections** ("please use the template next time", "that test was passing before your change") and flags "broken" and "always" in ordinary requests. `run.py -v` lists every miss.
+
+Both defects are recorded in `thresholds.json` with a `known` note: the scorecard reports them and the gate does not fail on them. Removing the note when the defect is fixed turns the gate on.
+
+**The gate is tested.** `TestGateCanFail` breaks one behavior at a time (recall returns nothing, the relevance gate is open, dead items are indexed as live, the detector sees nothing, edits are never indexed) and checks that the matching metric fails.
+
+**What the suite does not measure.**
+- Whether a model follows a recalled rule. That is `eval/corrected_once`, which needs `claude -p` and costs money.
+- Semantic crowding at scale under the default embedder. Scale filler gets hashed bag-of-words vectors, so it crowds keyword search only. `--embedder ollama --suite scale` embeds the filler for real: recall kept at 1,000 items was 94% that way.
+- Detector quality on real conversations: the 80 messages are invented.
+- `/be-creative`, peer machines and anything outside Claude Code's hooks.
+
 ## Corrected-Once: versus Claude Code without mem-fusion (2026-12-13)
 
 `python -I eval/corrected_once/run.py --model sonnet --sizes 0,400`. Twelve synthetic cases. Each is a convention the user once corrected (use pnpm, write dates as ISO, deploy staging with a named command) and a later, differently worded prompt that never mentions it. A case passes when the reply follows the convention unprompted, checked by pattern. Every run is a fresh `claude -p` session in an empty folder with the user's own settings, hooks and MCP servers left out. Claude Code 2.1.346, Sonnet, one run per cell.

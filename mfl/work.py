@@ -248,7 +248,7 @@ def _open_paths(con) -> list[str]:
         if is_open:
             out.append(path)
     gone = [(p,) for p in seen if p not in now]
-    if con is not None and (changed or gone):
+    if con is not None and (changed or gone) and not con.in_transaction:   # never inside a caller's transaction
         try:
             con.execute("BEGIN IMMEDIATE")
             con.executemany("INSERT INTO work_seen(path, mtime_ns, size, open) VALUES(?,?,?,?) ON CONFLICT(path) "

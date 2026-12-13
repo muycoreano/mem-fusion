@@ -8,13 +8,21 @@
   mfl stats                          index, vector and pending counts
   mfl pending [list|resolve P L|dismiss P]
   mfl backfill [--since YYYY-MM-DD]  scan past transcripts for unrecorded corrections
-  mfl hook <SessionStart|UserPromptSubmit|Stop>   (used by Claude Code hooks)
+  mfl work ls|new|next|claim|done|release|block|steal ...   workstreams and step claims (see `mfl work -h`)
+  mfl hook <SessionStart|UserPromptSubmit|Stop|PreToolUse|SessionEnd>   (used by Claude Code hooks)
 """
 import argparse
 import json
 import os
 import sys
 from pathlib import Path
+
+# Fast path: the PreToolUse guard runs on every tool call. It needs only the standard
+# library, so it skips the venv re-exec and the index and embedder imports.
+if sys.argv[1:2] == ["hook"] and sys.argv[2:3] in (["PreToolUse"], ["SessionEnd"]):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from mfl import guard
+    guard.main(sys.argv[2])
 
 VENV = Path.home() / ".local/share/mem-fusion/venv"
 VENV_PY = VENV / "bin/python"
@@ -37,12 +45,27 @@ def main():
     p = sub.add_parser("pending"); p.add_argument("action", nargs="?", default="list"); p.add_argument("args", nargs="*")
     p = sub.add_parser("backfill"); p.add_argument("--since", default="")
     p = sub.add_parser("hook"); p.add_argument("event", choices=list(hooks.HANDLERS))
+    w = sub.add_parser("work", help="workstreams and step claims")
+    w.add_argument("--session", default=os.environ.get("CLAUDE_CODE_SESSION_ID", ""),
+                   help="holder id (default: $CLAUDE_CODE_SESSION_ID)")
+    ws = w.add_subparsers(dest="wcmd", required=True)
+    x = ws.add_parser("ls"); x.add_argument("slug", nargs="?")
+    x = ws.add_parser("new"); x.add_argument("slug"); x.add_argument("goal"); x.add_argument("steps", nargs="+")
+    x.add_argument("--resource", action="append", default=[])
+    x = ws.add_parser("next"); x.add_argument("slug"); x.add_argument("--note", default="")
+    x = ws.add_parser("claim"); x.add_argument("slug"); x.add_argument("step", type=int); x.add_argument("--note", default="")
+    x = ws.add_parser("done"); x.add_argument("slug"); x.add_argument("step", type=int); x.add_argument("result")
+    x = ws.add_parser("release"); x.add_argument("slug"); x.add_argument("step", type=int); x.add_argument("note", nargs="?", default="")
+    x = ws.add_parser("block"); x.add_argument("slug"); x.add_argument("step", type=int); x.add_argument("reason")
+    x = ws.add_parser("steal"); x.add_argument("slug"); x.add_argument("step", type=int); x.add_argument("reason")
     a = ap.parse_args()
 
     if a.cmd == "hook":
         hooks.main(a.event)
     hooks.setup_logging()
 
+    if a.cmd == "work":
+        sys.exit(work_cmd(a))
     if a.cmd == "index":
         res = hooks.locked_index(full=a.full)
         if not a.quiet:
@@ -99,6 +122,56 @@ def main():
                 if sig and capture.add_pending(text, sig, sid, source="backfill", ts=ts):
                     n += 1
         print(f"queued {n} candidate correction(s); review with `mfl pending`")
+
+
+def work_cmd(a) -> int:
+    from mfl import coord, work
+    con = coord.connect()
+    needs_sid = a.wcmd in ("next", "claim", "done", "release", "block", "steal")
+    if needs_sid and not a.session:
+        print("no session id: run inside Claude Code or pass --session", file=sys.stderr)
+        return 2
+    try:
+        if a.wcmd == "ls":
+            items = [work.load(a.slug)] if a.slug else work.all_open()
+            if not items:
+                print("no open workstreams")
+            for ws in items:
+                print(work.board_line(con, ws, a.session or None))
+                for s in ws.steps:
+                    print("   " + "\n   ".join(s.lines()))
+        elif a.wcmd == "new":
+            p = work.new(a.slug, a.goal, a.steps, a.resource)
+            print(f"created {p}")
+        elif a.wcmd in ("next", "claim", "steal"):
+            n = None if a.wcmd == "next" else a.step
+            note = a.reason if a.wcmd == "steal" else a.note
+            s, leases = work.claim(con, a.slug, a.session, n, note=note, force=a.wcmd == "steal")
+            until = min(l.until() for l in leases)
+            print(f"claimed {a.slug} step {s.n}: {s.do}")
+            print(f"holding until {until} (renewed while this session works): " + ", ".join(l.resource for l in leases))
+            if s.note:
+                print(f"handoff note: {s.note}")
+            ws = work.load(a.slug)
+            prev = [x for x in ws.steps if x.done]
+            if prev:
+                print(f"last done: step {prev[-1].n}: {prev[-1].done}")
+        elif a.wcmd == "done":
+            s = work.done(con, a.slug, a.step, a.session, a.result)
+            print(f"done {a.slug} step {s.n}; released its claims")
+            nxt = work.load(a.slug)
+            print("workstream closed: every step is done" if nxt.status == "closed"
+                  else work.board_line(con, nxt, a.session))
+        elif a.wcmd in ("release", "block"):
+            s = work.release(con, a.slug, a.step, a.session, a.note if a.wcmd == "release" else a.reason,
+                             block=a.wcmd == "block")
+            print(f"{'blocked' if a.wcmd == 'block' else 'released'} {a.slug} step {s.n}")
+    except work.WorkError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
+    finally:
+        con.close()
+    return 0
 
 
 if __name__ == "__main__":

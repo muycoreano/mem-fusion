@@ -14,7 +14,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-from . import capture, config, db, embed, index, search, sources
+from . import capture, config, coord, db, embed, index, search, sources, work
 from . import far as far_mod
 
 log = logging.getLogger("mfl.hooks")
@@ -118,10 +118,32 @@ def session_start(evt: dict) -> dict:
             st["seen"] = []
             _save_state(evt["session_id"], st)
     with closing(db.connect()) as con:
-        return _session_start(con)
+        return _session_start(con, evt.get("session_id"))
 
 
-def _session_start(con) -> dict:
+def _board(sid, slugs=None) -> list[str]:
+    """Step-board lines for open workstreams (all, or only `slugs`). Never raises."""
+    try:
+        with closing(coord.connect()) as cc:
+            if slugs is None:
+                return work.board(cc, sid)
+            out = []
+            for slug in slugs:
+                ws = work.parse(config.MEMORY_DIR / f"{slug}.md")
+                if ws and ws.status == "open":
+                    out.append(work.board_line(cc, ws, sid))
+            return out
+    except Exception as e:   # the board is a convenience; recall must not fail with it
+        log.warning("board failed: %s", e)
+        return []
+
+
+WORK_HINT = ("Before writing anything a step touches, claim it: `{bin} work next <workstream>` (or `claim <workstream> "
+             "<n>`); finish with `{bin} work done <workstream> <n> \"<one-line result>\"`, or `release` with a "
+             "handoff note. A write to something another session holds is blocked.")
+
+
+def _session_start(con, sid=None) -> dict:
     t0 = time.monotonic()   # budgets count from hook start, so a slow model load can't push us past the timeout
     prune_sessions()
     warmed = embed.warm()
@@ -159,10 +181,16 @@ def _session_start(con) -> dict:
                    f"`{_tilde(MFL_BIN)} pending resolve <P-id> <L-id>` or `... dismiss <P-id>`:")
         for e in pend[:5]:
             out.append(f'- {e["id"]} {e["ts"][:10]} [{",".join(e["signals"])}] "{_esc(e["text"][:200])}"')
+    board = _board(sid)
+    if board:
+        out.append("Open workstreams (work that spans sessions; claim a step before working on it, "
+                   f"see `{_tilde(MFL_BIN)} work ls`):")
+        out += [f"- {_esc(b)}" for b in board]
     out.append("</mem-fusion>")
     log.info("session_start items=%s rules=%s pending=%s vectors=%s", total, len(rules), len(pend), warmed)
     status = (f"mem-fusion ▸ active · {total} items indexed · {len(body) if rules else 0} of {n_rules} rules loaded · "
-              f"{len(pend)} pending correction(s) · " + ("vectors ok" if warmed else "vectors DOWN, keyword-only"))
+              f"{len(pend)} pending correction(s) · " + (f"{len(board)} open workstream(s) · " if board else "")
+              + ("vectors ok" if warmed else "vectors DOWN, keyword-only"))
     return {"context": "\n".join(out), "status": status}
 
 
@@ -210,17 +238,25 @@ def prompt_submit(evt: dict) -> dict:
             if used + len(tag) > config.MAX_INJECT_CHARS:
                 break
             lines.append(tag); used += len(tag); seen.add(h.key)
+        n_inj = len(lines)
+        wslugs = [h.key.split(":", 1)[1] for h in hits[:n_inj]
+                  if h.kind == "memory" and h.type == "project" and _is_open_work(h.source_path)]
+        if wslugs:
+            board = _board(sid, wslugs)
+            if board:
+                lines.append("<mem-fusion-work>" + " | ".join(_esc(b) for b in board) + " "
+                             + WORK_HINT.format(bin=_tilde(MFL_BIN)) + "</mem-fusion-work>")
         if lines:
             parts.insert(0, "<mem-fusion-recall>\nPast lessons and memories that match this prompt. "
                             "They are leads with an as-of date, not sources: confirm any fact before stating it.\n"
                             + "\n".join(lines) + "\n</mem-fusion-recall>")
         st["seen"] = sorted(seen)
         log.info("prompt sid=%s vec=%s hits=%s injected=%s signals=%s", sid[:8], info["vector"],
-                 len(hits), len(lines), signals)
+                 len(hits), n_inj, signals)
         mode = "" if info["vector"] else " · keyword-only (Ollama down)"
         if lines:
-            ids = ", ".join(h.key.split(":", 1)[1] for h in hits[: len(lines)])
-            status = f"recalled {len(lines)}: {ids}"
+            ids = ", ".join(h.key.split(":", 1)[1] for h in hits[:n_inj])
+            status = f"recalled {n_inj}: {ids}" + (" + work board" if len(lines) > n_inj else "")
         else:
             status = f"searched {total} items · no new match" + (f" ({already} already in context)" if already else "")
         status += mode
@@ -304,6 +340,14 @@ def stop(evt: dict) -> dict:
     log.info("stop sid=%s flags=%s queued=%s res=%s", sid[:8], len(flags), queued, res)
     ms = (time.perf_counter() - t0) * 1000
     return {"context": "", "status": f"mem-fusion ▸ {' · '.join(notes)} · {ms:.0f} ms"}
+
+
+def _is_open_work(path: str) -> bool:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return "\nwork: open" in f.read(2048)
+    except OSError:
+        return False
 
 
 HANDLERS = {"SessionStart": session_start, "UserPromptSubmit": prompt_submit, "Stop": stop}

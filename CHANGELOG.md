@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Concurrent sessions (1.1.0, from `docs/design/memory-replica.md` §5):**
+  - **Workstreams:** a `project` memory with `work: open` and a `## Steps` checklist. Steps can name what they need first (`needs:`) and what they write (`touches:`).
+  - **`mfl work` commands:** `ls`, `new`, `next`, `claim`, `done`, `release`, `block` and `steal`. A claim takes the step and every resource it touches, or nothing.
+  - **Claims:** held in `coord.db` (`mfl/coord.py`) with a 20-minute expiry and a fencing token. The holder is `CLAUDE_CODE_SESSION_ID`, so the model never handles a token, and `done` from a session that lost its claim is refused. Workstream files are written by compare-and-swap; `new` uses exclusive create.
+  - **`PreToolUse` guard (`mfl/guard.py`):** denies `Edit`, `Write`, `MultiEdit`, `NotebookEdit` or an artifact write tool on a resource another session holds, naming the holder. It is also the heartbeat. A returning session gets its own lapsed claim back if nobody took it. The check takes 0.5 ms; the whole hook process takes about 42 ms, mostly interpreter start-up.
+  - **`SessionEnd`:** releases a closing session's claims.
+  - **Board:** SessionStart lists up to five open workstreams, and recall attaches a workstream's board when a prompt matches it.
+  - **Tests:** 21 new, including six processes racing for one step (exactly one wins), expiry takeover, and denial through the real hook.
+  - **Docs:** the skill gains a "Working alongside other sessions" section, and INSTALL.md the two new hooks and settings.
 - `docs/design/memory-replica.md`: one design (now 1.1) for memory everywhere, for one user, merging three earlier designs:
   - **Concurrent sessions (new):** work becomes a workstream memory with steps. A session claims a step with a lease that its hooks renew and that expires on its own. A fencing token rejects a late write from an expired holder. A claim takes all the resources a step touches or none. A PreToolUse deny stops edits to a resource another session holds, and memory edits are compare-and-swap. New commands: `mfl work ls|next|claim|done|release|block|new|steal`.
   - **The user's other machines (new):** a second machine keeps a local replica and journals its writes to the share folder. The home machine merges them and turns a conflicting edit into a pending item. Claims across machines are advisory.

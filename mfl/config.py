@@ -60,6 +60,34 @@ DEFAULT_GROUPS = ["personal"]   # mem-fusion v0.4 schema, kept for future Conste
 ROLE = os.environ.get("MFL_ROLE", "claude")   # stored in origin_node: who wrote the item
 
 # Housekeeping, so an install runs for years without growing without bound.
+# Concurrent sessions (docs/design/memory-replica.md §5)
+COORD_PATH      = _p("MFL_COORD", DATA_DIR / "coord.db")
+LEASE_TTL       = float(os.environ.get("MFL_LEASE_TTL", str(20 * 60)))   # seconds; renewed by the PreToolUse heartbeat
+HEARTBEAT_EVERY = 60.0          # renew a lease at most this often
+NODE            = os.environ.get("MFL_NODE", "home")   # this machine's name in claims and peer ledgers
+BOARD_MAX       = 5             # workstreams shown at SessionStart
+# MCP write tools the guard maps to a resource: "<server>__<tool>" or "<tool>" -> (id parameter, doc parameter).
+GUARD_TOOLS = {
+    "claude-artifacts__edit_version":   ("slug", "path"),
+    "claude-artifacts__publish_version": ("slug", None),
+    "claude-artifacts__publish_files":  ("slug", None),
+    "claude-artifacts__db_str_replace": ("slug", "path"),
+    "claude-artifacts__db_write":       ("slug", "path"),
+    "claude-artifacts__delete_artifact": ("slug", None),
+}
+
+
+def guard_tools() -> dict:
+    """GUARD_TOOLS plus MFL_GUARD_TOOLS, a JSON object of the same shape."""
+    extra = os.environ.get("MFL_GUARD_TOOLS")
+    if not extra:
+        return GUARD_TOOLS
+    import json
+    try:
+        return {**GUARD_TOOLS, **{k: tuple(v) for k, v in json.loads(extra).items()}}
+    except (ValueError, TypeError, AttributeError):
+        return GUARD_TOOLS
+
 SESSION_STATE_DAYS = 30       # per-session state files older than this are deleted
 PENDING_KEEP_DAYS = 180       # resolved and dismissed pending entries older than this are dropped
 LOG_MAX_BYTES = 1_000_000     # mfl.log rotates at this size, keeping 3 old files

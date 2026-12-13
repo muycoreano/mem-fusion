@@ -71,9 +71,14 @@ Merge these into `~/.claude/settings.json`, keeping any hooks you already have:
 {"hooks": {
   "SessionStart":     [{"hooks": [{"type": "command", "timeout": 15, "command": "~/.local/share/mem-fusion/venv/bin/python -I ~/code/mem-fusion/bin/mfl hook SessionStart"}]}],
   "UserPromptSubmit": [{"hooks": [{"type": "command", "timeout": 5,  "command": "~/.local/share/mem-fusion/venv/bin/python -I ~/code/mem-fusion/bin/mfl hook UserPromptSubmit"}]}],
-  "Stop":             [{"hooks": [{"type": "command", "timeout": 10, "command": "~/.local/share/mem-fusion/venv/bin/python -I ~/code/mem-fusion/bin/mfl hook Stop"}]}]
+  "Stop":             [{"hooks": [{"type": "command", "timeout": 10, "command": "~/.local/share/mem-fusion/venv/bin/python -I ~/code/mem-fusion/bin/mfl hook Stop"}]}],
+  "PreToolUse":       [{"matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__.*",
+                        "hooks": [{"type": "command", "timeout": 5, "command": "~/.local/share/mem-fusion/venv/bin/python -I ~/code/mem-fusion/bin/mfl hook PreToolUse"}]}],
+  "SessionEnd":       [{"hooks": [{"type": "command", "timeout": 5, "command": "~/.local/share/mem-fusion/venv/bin/python -I ~/code/mem-fusion/bin/mfl hook SessionEnd"}]}]
 }}
 ```
+
+`PreToolUse` and `SessionEnd` support concurrent sessions (1.1). The guard blocks a write to a file or page that another session has claimed, and renews this session's own claims. It costs about 40 ms per matched tool call, mostly interpreter start-up; read-only tools are left out of the matcher. `SessionEnd` releases a closing session's claims.
 
 Check the JSON, then try one hook by hand:
 
@@ -91,6 +96,7 @@ Start a new Claude Code session, or open `/hooks` in the current one to reload. 
 - **At session start:** `mem-fusion ▸ active · N items indexed · R rules loaded · 0 pending correction(s) · vectors ok`
 - **On every prompt:** `recalled …`, `searched N items · no new match`, or `correction detected → record this turn`
 - **At the end of every turn:** `stored N update(s)` or `nothing new to store`
+- **Only when it acts:** `blocked a write: held by session …` when the guard stops a write to something another session has claimed
 
 `ERROR in <hook>` points to `~/.local/share/mem-fusion/logs/mfl.log`. A hook never blocks Claude Code: when one fails, you see the error and the session carries on.
 
@@ -109,6 +115,10 @@ Every path and threshold is in `mfl/config.py`, and each can be overridden with 
 | `MFL_EMBED_MODEL` | `nomic-embed-text` |
 | `MFL_EMBED_TIMEOUT` | `0.6` s in hooks; on timeout, keyword search is used instead |
 | `MFL_VEC_MIN_SIM` / `MFL_VEC_FLOOR_SIM` | `0.62` / `0.52` (relevance gate) |
+| `MFL_COORD` | `coord.db` under `MFL_DATA_DIR` (claims; safe to delete, which releases them all) |
+| `MFL_LEASE_TTL` | `1200` s; a claim lapses this long after its session's last write or Bash call |
+| `MFL_NODE` | `home`; this machine's name in claim lines |
+| `MFL_GUARD_TOOLS` | extra MCP write tools for the guard, as JSON: `{"server__tool": ["id_param", "doc_param"]}` |
 
 ## 9. Contributors: privacy gate
 

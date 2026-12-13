@@ -137,7 +137,7 @@ The full roadmap, with the research behind it, is in [docs/ROADMAP.md](docs/ROAD
 
 ### Replicated memories (1.1, in progress)
 
-*Planned; not built yet. Design: [docs/design/memory-replica.md](docs/design/memory-replica.md).*
+*In progress. Design: [docs/design/memory-replica.md](docs/design/memory-replica.md). 1.1.0 (concurrent sessions) is built; the rest is planned.*
 
 One user, one memory, every place they work, many sessions at once:
 

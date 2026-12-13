@@ -1,0 +1,118 @@
+{
+ "recall.lexical": {
+  "min": 0.9
+ },
+ "recall.paraphrase": {
+  "min": 0.52
+ },
+ "recall.stale": {
+  "min": 0.8
+ },
+ "recall.all": {
+  "min": 0.72
+ },
+ "recall.mrr": {
+  "min": 0.68
+ },
+ "accuracy.precision": {
+  "min": 0.4
+ },
+ "accuracy.noise_rate": {
+  "max": 0.1
+ },
+ "accuracy.stale_served": {
+  "max": 0
+ },
+ "accuracy.cap_violations": {
+  "max": 0
+ },
+ "accuracy.freshness": {
+  "min": 1.0
+ },
+ "learning.detect_precision": {
+  "min": 0.93
+ },
+ "learning.detect_recall": {
+  "min": 0.75
+ },
+ "learning.flagged": {
+  "min": 1.0
+ },
+ "learning.counted_recorded": {
+  "min": 1.0
+ },
+ "learning.false_pending": {
+  "max": 0
+ },
+ "learning.in_session_start": {
+  "min": 1.0
+ },
+ "learning.prompt_recall": {
+  "min": 1.0
+ },
+ "learning.unrecorded_queued": {
+  "min": 1.0
+ },
+ "scale.recall_kept@1000": {
+  "min": 0.97,
+  "embedder": "recorded"
+ },
+ "scale.recall_kept@10000": {
+  "min": 0.97,
+  "embedder": "recorded"
+ },
+ "scale.prompt_p95_ms@1000": {
+  "max": 150
+ },
+ "scale.prompt_p95_ms@10000": {
+  "max": 300
+ },
+ "scale.session_start_ms@1000": {
+  "max": 500
+ },
+ "scale.session_start_ms@10000": {
+  "max": 200,
+  "known": "SessionStart reads every memory file to build the workstream board (work.all_open), so its cost grows with the store; TEST-RESULTS.md has 43 ms at this size from before workstreams"
+ },
+ "scale.stop_ms@1000": {
+  "max": 200
+ },
+ "scale.stop_ms@10000": {
+  "max": 600
+ },
+ "scale.stop_after_edit_ms@1000": {
+  "max": 300
+ },
+ "scale.stop_after_edit_ms@10000": {
+  "max": 900
+ },
+ "parallel.claim_violations": {
+  "max": 0
+ },
+ "parallel.lost_step_updates": {
+  "max": 0
+ },
+ "parallel.index_crashes": {
+  "max": 0
+ },
+ "parallel.index_faults": {
+  "max": 0
+ },
+ "parallel.hook_errors": {
+  "max": 0
+ },
+ "parallel.lost_pending": {
+  "max": 0,
+  "known": "capture.add_pending rewrites pending.jsonl without a lock, so corrections are lost when sessions end together"
+ },
+ "parallel.stop_errors": {
+  "max": 0,
+  "known": "same cause as parallel.lost_pending: two Stop hooks share pending.tmp and one fails with FileNotFoundError"
+ },
+ "parallel.guard_wrong": {
+  "max": 0
+ },
+ "parallel.guard_p95_ms": {
+  "max": 30
+ }
+}

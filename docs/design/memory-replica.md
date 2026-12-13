@@ -204,7 +204,7 @@ The holder is the calling session: `mfl work` reads `CLAUDE_CODE_SESSION_ID`, wh
 
 **Coming back after expiry.** A session idle past the TTL has lost its lease. On its next write the guard re-acquires the lease silently if nobody else took it, and denies the write, naming the new holder, if someone did.
 
-**Subagents** run under the parent's session id, so they share its leases (ASSUMED; tested in step 1).
+**Subagents** run under the parent's session id, so they share its leases (verified live 2026-12-13: a subagent's edit to a file its parent held was allowed).
 
 Limits, stated plainly. Bash is advisory, because a shell command's targets can't be parsed reliably, so the board and the claim protect them. The guard protects only tools it can map. `mfl work done` checks the grant itself, and the artifact store's `ifVersion` and Claude Code's read-before-edit give the same protection for pages and files.
 

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [1.1.0] — 2026-12-13
+
+Verified live: with the hooks installed, an edit to a file claimed by another session was denied, and a subagent's edit counted as its parent session's.
+
 ### Added
 - **Concurrent sessions (1.1.0, from `docs/design/memory-replica.md` §5):**
   - **Workstreams:** a `project` memory with `work: open` and a `## Steps` checklist. Steps can name what they need first (`needs:`) and what they write (`touches:`).

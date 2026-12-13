@@ -205,6 +205,61 @@ class TestOpenWorkstreams(WorkBase):
         self.assertEqual(self.con.execute("PRAGMA user_version").fetchone()[0], coord.SCHEMA_VERSION)
 
 
+class TestWorkKeyUnderMetadata(WorkBase):
+    """Claude Code's own memory writer rewrites a memory file's frontmatter and moves `work` under
+    `metadata:`. The workstream must still be found, worked and closed, the key staying where it is."""
+
+    FRONT = ['---', 'name: nested-task', 'description: "An example task"', 'metadata:', '  node_type: memory',
+             '  work: open', '  type: project', '  as_of: 2026-01-01',
+             '  originSessionId: 00000000-0000-0000-0000-000000000000', '  modified: 2026-01-01T00:00:00.000Z', '---']
+
+    def setUp(self):
+        super().setUp()
+        (config.MEMORY_DIR / "report-tax.md").unlink()
+        self.path = config.MEMORY_DIR / "nested-task.md"
+        self.path.write_text("\n".join(self.FRONT + [
+            "Goal: An example task", "", "## Brief", "A note that says work: open in passing.", "  work: open", "",
+            "## Steps", "- [ ] 1. First step", "- [ ] 2. Second step", "  - needs: 1"]) + "\n")
+
+    def front(self):
+        return self.path.read_text().split("\n")[:len(self.FRONT)]
+
+    def test_found_listed_and_on_the_board(self):
+        self.assertEqual(work.load("nested-task").status, "open")
+        self.assertEqual([w.slug for w in work.all_open(self.con)], ["nested-task"])
+        self.assertIn("nested-task (0/2 done)", work.board(self.con, A)[0])
+
+    def test_claim_release_done_and_close_keep_the_frontmatter(self):
+        self.assertEqual(work.claim(self.con, "nested-task", A)[0].n, 1)      # `mfl work next`
+        work.release(self.con, "nested-task", 1, A, "paused")
+        work.claim(self.con, "nested-task", A, 1)
+        work.done(self.con, "nested-task", 1, A, "ok")
+        self.assertEqual(self.front(), self.FRONT)                     # still open, nothing moved
+        work.claim(self.con, "nested-task", A, 2)
+        work.done(self.con, "nested-task", 2, A, "ok")
+        want = [ln.replace("work: open", "work: closed") for ln in self.FRONT]
+        self.assertEqual(self.front(), want)                           # closed in place, every other line as it was
+        self.assertIn("\n  work: open\n", self.path.read_text())       # the body's own text is not touched
+        self.assertEqual(work.load("nested-task").status, "closed")
+        self.assertEqual(work.all_open(self.con), [])
+
+    def test_top_level_key_wins_and_is_the_one_closed(self):
+        lines = self.path.read_text().split("\n")
+        lines.insert(len(self.FRONT) - 1, "work: open")
+        self.path.write_text("\n".join(lines).replace("- [ ] 2. Second step\n  - needs: 1\n", ""))
+        work.claim(self.con, "nested-task", A, 1)
+        work.done(self.con, "nested-task", 1, A, "ok")
+        text = self.path.read_text()
+        self.assertIn("\nwork: closed\n---", text)
+        self.assertIn("\n  work: open\n  type: project", text)
+
+    def test_prompt_hook_filter_sees_it(self):
+        self.assertTrue(work._marked_open(str(self.path)))
+        self.path.write_text(self.path.read_text().replace("  work: open\n  type", "  work: closed\n  type"))
+        self.assertEqual(work.load("nested-task").status, "closed")
+        self.assertEqual(work.all_open(self.con), [])                  # the body's "work: open" is not the key
+
+
 class TestGuard(WorkBase):
     def setUp(self):
         super().setUp()

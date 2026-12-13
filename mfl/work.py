@@ -36,11 +36,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import config, coord
-from .sources import _frontmatter, content_hash
+from .sources import FM_RE, _frontmatter, content_hash
 
 STEP_RE = re.compile(r"^- \[( |x|X|!)\] (\d+)\. (.+?)\s*$")
 SUB_RE = re.compile(r"^\s{2,}- (needs|touches|done|claimed|blocked|note): ?(.*?)\s*$")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+# The `work` key, at the top level of the frontmatter (where `new` writes it) or indented under
+# `metadata:` (where Claude Code's own memory writer moves it when it rewrites the file).
+WORK_RE = re.compile(r"(?m)^([ \t]*work:[ \t]*)(open|closed)[ \t]*$")
 STATE = {" ": "open", "x": "done", "X": "done", "!": "blocked"}
 MARK = {"open": " ", "done": "x", "blocked": "!"}
 
@@ -106,8 +109,29 @@ class Workstream:
         body = [ln for s in self.steps for ln in s.lines()]
         text = "\n".join(self.head + body + self.tail)
         if self.steps and all(s.state == "done" for s in self.steps):
-            text = re.sub(r"(?m)^work: open\s*$", "work: closed", text, count=1)
+            text = _close(text)
         return text.rstrip("\n") + "\n"
+
+
+def _status(fm: dict) -> str:
+    """The workstream's status from parsed frontmatter: the top-level key, else the one under metadata."""
+    meta = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
+    for v in (fm.get("work"), meta.get("work")):
+        if isinstance(v, str) and v:
+            return v
+    return ""
+
+
+def _close(text: str) -> str:
+    """Write `closed` on the frontmatter line the status was read from, leaving its place and indent."""
+    m = FM_RE.match(text)
+    if not m:
+        return text
+    keys = [k for k in WORK_RE.finditer(text, m.start(1), m.end(1)) if k.group(2) == "open"]
+    keys.sort(key=lambda k: k.group(1)[0].isspace())      # the top-level key is the one parse reads first
+    if not keys:
+        return text
+    return text[:keys[0].start(2)] + "closed" + text[keys[0].end(2):]
 
 
 def _split(v: str) -> list[str]:
@@ -126,7 +150,7 @@ def parse(path: Path) -> Workstream | None:
     except OSError:
         return None
     fm, _ = _frontmatter(text)
-    status = fm.get("work") if isinstance(fm.get("work"), str) else ""
+    status = _status(fm)
     if status not in ("open", "closed"):
         return None
     lines = text.rstrip("\n").split("\n")
@@ -183,10 +207,10 @@ SEEN_SCHEMA = """CREATE TABLE IF NOT EXISTS work_seen (
 
 
 def _marked_open(path: str) -> bool:
-    """Does the file's frontmatter say `work: open`? Reads the first 2 KB only."""
+    """Might this file be an open workstream? Reads the first 2 KB only; `parse` decides."""
     try:
         with open(path, encoding="utf-8") as f:
-            return bool(re.search(r"(?m)^work: open\s*$", f.read(2048)))
+            return any(k.group(2) == "open" for k in WORK_RE.finditer(f.read(2048)))
     except OSError:
         return False
 

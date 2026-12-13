@@ -240,7 +240,7 @@ def prompt_submit(evt: dict) -> dict:
             lines.append(tag); used += len(tag); seen.add(h.key)
         n_inj = len(lines)
         wslugs = [h.key.split(":", 1)[1] for h in hits[:n_inj]
-                  if h.kind == "memory" and h.type == "project" and _is_open_work(h.source_path)]
+                  if h.kind == "memory" and h.type == "project" and work._marked_open(h.source_path)]
         if wslugs:
             board = _board(sid, wslugs)
             if board:
@@ -340,14 +340,6 @@ def stop(evt: dict) -> dict:
     log.info("stop sid=%s flags=%s queued=%s res=%s", sid[:8], len(flags), queued, res)
     ms = (time.perf_counter() - t0) * 1000
     return {"context": "", "status": f"mem-fusion ▸ {' · '.join(notes)} · {ms:.0f} ms"}
-
-
-def _is_open_work(path: str) -> bool:
-    try:
-        with open(path, encoding="utf-8") as f:
-            return "\nwork: open" in f.read(2048)
-    except OSError:
-        return False
 
 
 HANDLERS = {"SessionStart": session_start, "UserPromptSubmit": prompt_submit, "Stop": stop}

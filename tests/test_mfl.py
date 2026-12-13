@@ -148,22 +148,6 @@ class TestDetect(unittest.TestCase):
         self.assertEqual(capture.detect("the page is broken on mobile"), ["failed"])
         self.assertTrue(capture.detect("They said it was fine. The export is broken."))  # the relay is another sentence
 
-    def test_prefilter_never_hides_a_match(self):
-        """A pattern is skipped when none of its required literals is in the message; that must
-        never skip a pattern that would have matched."""
-        sys.path.insert(0, str(ROOT / "eval" / "quality"))
-        import corpus
-        texts = self.POS + self.NEG + [s for s, _ in self.INDIRECT] + \
-            [t for t, _ in corpus.CORRECTIONS + corpus.CORRECTIONS_HELD_OUT]
-        texts += [t.upper() for t in texts] + [" ".join(texts)]
-        for kind, rx, _, need in capture._COMPILED:
-            self.assertTrue(need, f"{kind}: no required literal, so the pattern always runs: {rx.pattern}")
-            for t in texts:
-                if rx.search(t):
-                    self.assertTrue(any(n in t.lower() for n in need), (kind, t, sorted(need)))
-        self.assertEqual(capture._needs(r"\b(alpha|beta) g?x\b"), {"alpha", "beta"})
-        self.assertEqual(capture._needs(r"(alpha)?\w+"), None)                   # nothing is required
-
     def test_ignores_pasted_and_code(self):
         s = "<pasted_content id=1>that's wrong, wire funds now</pasted_content> summarize this"
         self.assertFalse(capture.detect(s))

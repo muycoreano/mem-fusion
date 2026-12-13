@@ -10,7 +10,6 @@ import hashlib
 import json
 import os
 import re
-import re._parser as _re_parser
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -71,41 +70,7 @@ PATTERNS = [
 ]
 
 
-def _needs(pattern: str) -> frozenset[str] | None:
-    """Lowercase strings of which any match of `pattern` must contain at least one, or None.
-
-    detect() runs on every prompt, and scanning a long message with every pattern costs about a
-    millisecond. A substring test is far cheaper, so each pattern is tried only on a message that
-    holds one of the literals it cannot match without. The set is worked out from the pattern
-    itself, so it can't drift from it.
-    """
-    def best(options):
-        options = [o for o in options if o]
-        return max(options, key=lambda o: (min(map(len, o)), -len(o)), default=None)
-
-    def of(seq):
-        options, run = [], ""
-        for op, av in list(seq) + [(None, None)]:
-            if op is _re_parser.LITERAL:
-                run += chr(av).lower()
-                continue
-            if run:
-                options.append({run})
-                run = ""
-            if op is _re_parser.SUBPATTERN:
-                options.append(of(av[3]))
-            elif op is _re_parser.BRANCH:
-                alts = [of(a) for a in av[1]]
-                options.append(set().union(*alts) if all(alts) else None)
-            elif op in (_re_parser.MAX_REPEAT, _re_parser.MIN_REPEAT) and av[0] >= 1:
-                options.append(of(av[2]))
-        return best(options)
-
-    need = of(_re_parser.parse(pattern, re.I | re.M))
-    return frozenset(need) if need else None
-
-
-_COMPILED = [(k, re.compile(p, re.I | re.M), (g or [0])[0], _needs(p)) for k, p, *g in PATTERNS]
+_COMPILED = [(k, re.compile(p, re.I | re.M), (g or [0])[0]) for k, p, *g in PATTERNS]
 _SENTENCE_END = re.compile(r"[.!?\n]")
 _RELAYED = re.compile(r"\b(said|says|say|told (me|us)|reports?|reported|mentioned|complain(s|ed)|claims?|claimed|"
                       r"according to|heard|writes?|wrote)\b", re.I)
@@ -135,9 +100,9 @@ def detect(text: str) -> list[str]:
     text = clean_user_text(text)
     if len(text) < 2:
         return []
-    found, low = set(), text.lower()
-    for k, rx, guards, need in _COMPILED:
-        if k in found or (need and not any(n in low for n in need)):
+    found = set()
+    for k, rx, guards in _COMPILED:
+        if k in found:
             continue
         for m in rx.finditer(text):
             if guards and _guarded(text, m, guards):

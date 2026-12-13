@@ -11,7 +11,9 @@ Prints JSON:
 - sessions: per session, the prompts (typed by the user or sent by a scheduled
   job) with the time each was sent (`at`, UTC), Claude's final reply to each,
   flagged corrections and tool errors. A turn that a resumed or forked session
-  repeats in a second file is counted once.
+  repeats in a second file is counted once. A turn still running when the digest
+  is made is marked `open`: its last text is a progress note, not a final reply,
+  so it is left out of the reply-length metrics and counted in `turns_open`.
 Text is trimmed; nothing is written anywhere.
 """
 import calendar, json, sys, time
@@ -46,13 +48,14 @@ _REFUSED = re.compile(r"requires approval|requested permissions|was blocked|have
 
 sessions, m = [], dict(sessions=0, prompts=0, prompts_user=0, corrections=0, tool_calls=0, tool_errors=0,
                        tool_errors_refused=0, reply_words_median=0, replies_over_150_words=0,
-                       linked_replies_over_100_words=0)
+                       linked_replies_over_100_words=0, turns_open=0)
+OPEN_WINDOW = 1800      # seconds: a transcript written this recently and ending mid-tool is still running
 words = []
 seen_turns = set()      # a resumed or forked session repeats earlier turns in a new file: count each once
 for f in sorted(root.glob("*/*.jsonl")):
     if f.stat().st_mtime < since or "scratchpad" in f.parent.name:
         continue
-    turns, cur, errs, calls = [], None, [], 0
+    turns, cur, errs, calls, mid_tool = [], None, [], 0, False
     for line in f.open():
         try:
             d = json.loads(line)
@@ -64,6 +67,13 @@ for f in sorted(root.glob("*/*.jsonl")):
         if d.get("isSidechain"):
             continue
         c = (d.get("message") or {}).get("content")
+        # Where the transcript stands: waiting on a tool (a call sent, or its result just
+        # back) or at rest after a text reply. Other record types leave it unchanged.
+        if d.get("type") == "assistant" and isinstance(c, list) and c:
+            mid_tool = isinstance(c[-1], dict) and c[-1].get("type") == "tool_use"
+        elif d.get("type") == "user":
+            mid_tool = isinstance(c, list) and any(
+                isinstance(b, dict) and b.get("type") == "tool_result" for b in c)
         if d.get("type") == "user" and isinstance(c, str) and not c.lstrip().startswith("<"):
             text = clean_user_text(c).strip()
             if not text:
@@ -93,14 +103,21 @@ for f in sorted(root.glob("*/*.jsonl")):
                     cur["reply"] = b["text"]            # last text of the turn = final reply
     if not turns or turns[0]["prompt"].startswith("SELF-REFLECTION JOB"):   # the job's own runs
         continue
+    # The last turn is still running if the file ends mid-tool and was written moments ago;
+    # an old file that ends mid-tool was interrupted, and its last text is all there will be.
+    if mid_tool and cur is turns[-1] and time.time() - f.stat().st_mtime < OPEN_WINDOW:
+        cur["open"] = True
     for t in turns:
         n = len(t["reply"].split())
+        t["reply_words"] = n
+        full, t["reply"] = t["reply"], cut(t["reply"], 900)
+        if t.get("open"):               # a progress note, not a final reply: not measured
+            m["turns_open"] += 1
+            continue
         words.append(n)
         m["replies_over_150_words"] += n > 150
         # A reply that links to its result and still runs long is restating what the link holds.
-        m["linked_replies_over_100_words"] += n > 100 and "http" in t["reply"]
-        t["reply_words"] = n
-        t["reply"] = cut(t["reply"], 900)
+        m["linked_replies_over_100_words"] += n > 100 and "http" in full
     m["sessions"] += 1
     m["prompts"] += len(turns)
     # With none typed by the user, the day says nothing about rules for replying to them.

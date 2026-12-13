@@ -23,7 +23,7 @@ It is optional and needs the mem-fusion skill and hooks installed.
 **Metrics** (from `digest.py`, comparable day to day):
 - `prompts_user`: prompts the user typed, out of `prompts` (which also counts scheduled jobs);
 - `corrections`: corrections in prompts the user typed (scheduled prompts are never counted);
-- `replies_over_150_words`, `reply_words_median`;
+- `replies_over_150_words`, `reply_words_median`, and `turns_open`: turns still running, left out of both;
 - `linked_replies_over_100_words`: replies that link to their result and still run long, which usually means the reply restates what the link holds;
 - `tool_errors`, and `tool_errors_refused`: the share that were permission refusals, each a lost turn in an unattended run that a better-worded job prompt avoids;
 - `audit_errors`, `audit_warnings`, `lessons_recurring` across the store.
@@ -34,6 +34,10 @@ Every turn in the digest carries the time it was sent (`at`). An improvement is 
 
 An improvement is also scored only on the kind of turn it governs. A rule about how Claude replies to the user, or one judged by the absence of a correction, is "no data" on a day when `prompts_user` is 0: scheduled jobs running cleanly cannot show that it held, and counting it as met inflates the score. A rule about job prompts is scored on the scheduled turns.
 
+A turn still running when the digest is made is marked `open` and counted in `turns_open`. Its last text is a progress note, not a final reply, so it is left out of the reply-length metrics; without this, a long build in progress reads as a short reply and a brevity rule scores "met" on it. The run makes the digest again just before recording and scores the turn then, or "no data" if it is still open.
+
+A count target ("≤ 2 long replies") fits the day it was set on. On a day with few prompts from the user, one broken reply can be every reply and still pass the count, so on such days a reply rule is judged by whether any reply broke it.
+
 ## Why staged copies
 
 An unattended Claude Code run can't write under `~/.claude`. So `run.sh` copies the files the run may change (the ledger, every non-empty memory folder, and any `SR_TARGETS` such as `CLAUDE.md` or a skill) into `stage/`. Claude edits those, and after the run `run.sh`:
@@ -42,6 +46,8 @@ An unattended Claude Code run can't write under `~/.claude`. So `run.sh` copies 
 3. installs what changed.
 
 A staged set with audit errors is not installed, and the run exits 2. Every change can be reverted from the backup.
+
+The stage is a snapshot. A session open during the run can add to a live memory or raise a lesson's count after it was staged, and installing the stage would undo that. So before it finishes, the run searches the live ledger and memory folders for anything written that day and copies what the staged copies lack into them.
 
 ## Install
 

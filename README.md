@@ -70,7 +70,7 @@ mem-fusion ▸ ERROR in UserPromptSubmit: … (see ~/.local/share/mem-fusion/log
 
 **Retrieval is hybrid.** sqlite-vec cosine similarity (nomic-embed-text through local Ollama) and FTS5 keyword search, merged by reciprocal rank.
 
-- **Relevance gate:** an item is injected if its similarity is ≥ 0.62, or ≥ 0.52 with a keyword hit, and it is within 0.06 of the best hit's similarity, so a strong match is not joined by weak ones.
+- **Relevance gate:** an item is injected if its similarity is ≥ 0.62, or ≥ 0.52 with a keyword hit, and it is within 0.12 of the best hit's similarity, so a strong match is not joined by weak ones.
 - **Ranking:** a lesson goes ahead of a memory that ties with it. `project` and `reference` memories lose a little rank with age (half-lives 120 and 365 days, at most 4% of the score), enough to put the newer of two items on one topic first. Retired and superseded items are never returned.
 - **Ollama down:** search falls back to keyword hits, and missing vectors are filled in on the next run.
 

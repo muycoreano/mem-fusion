@@ -13,21 +13,43 @@ The user assigns it ("you are the architect", "you are the engineer"). If they h
 
 | | Architect | Engineer |
 |---|---|---|
-| Owns | The goal, the design, the brief, the review, `main`, the changelog, the version, the release | One build step at a time, on its branch |
+| Owns | The goal, the design, the briefs (issues), the review, `main`, the changelog, the version, the release | One build step at a time, on its branch, and its pull request |
 | Writes | `docs/design/`, briefs, review findings, fixes to a branch under review, the landing commit | Code, tests and the docs that describe that code, in its worktree only |
-| Never | Builds a feature that should have been briefed; lands code it has not read and run | Commits to `main`, pushes, edits the main checkout, changes scope without asking |
+| Never | Builds a feature that should have been briefed; lands code it has not read and run | Commits to `main`, merges a pull request, edits the main checkout, changes scope without asking |
 
 The user decides product questions, anything that changes their settings, hooks or installed files, and anything that leaves the machine.
 
-## The one shared place
+## Where the two roles talk: GitHub
 
-Each task is a **workstream** (see the mem-fusion skill, "Working alongside other sessions"). Its memory file holds everything both sessions need: the brief, the steps, each step's one-line result and any review findings. `mfl work ls <task>` shows the board, both sessions see open workstreams at session start, and nothing is passed between sessions any other way. Don't message the other session; write to the workstream and tell the user it is ready.
+Everything one role says to the other goes through the repository's issues and pull requests, so it is written once, stays attached to the code it is about, and can be read later by either session or the user. Don't message the other session directly.
 
-Code moves through git: the engineer commits to `dev/<task>` in a worktree and the architect lands it on `main`.
+| What | Where | Who writes it |
+|---|---|---|
+| The brief | An issue, one per fix or feature | Architect |
+| A question about a brief, and its answer | A comment on that issue | Either |
+| The hand-off report | The pull request's description, with `Closes #<issue>` for each brief | Engineer |
+| Review findings | A review on the pull request, with a comment on each line concerned | Architect |
+| The reply to a finding | A reply on that comment, plus the commit that fixes it | Engineer |
+| The verdict and the landing | The review's first line, then the merge | Architect |
+
+Three things follow from how GitHub works here:
+
+- **Say who is speaking.** Both sessions usually act through the same GitHub account, so start every issue, comment and review with `**Architect:**` or `**Engineer:**`. It is also how each side's watch tells the other's words from its own.
+- **The same account cannot approve its own pull request.** The architect's review is posted as a comment review whose first line is the verdict: `**Architect: approved**` or `**Architect: changes requested**`.
+- **It is all public.** No personal names, paths, figures or prompts, and nothing from the user's own files. Write the text to a file and run `scripts/privacy_scan.sh --text <file>` before posting it; post with `--body-file`. It must print `privacy_scan: clean`.
+
+Two things stay on the machine. The engineer's code lives in a **worktree** on `dev/<task>`, and each task has a **workstream** (see the mem-fusion skill, "Working alongside other sessions") that records who holds which step. The workstream carries no discussion: its steps name the issues, and its only job is the claim.
 
 Why a worktree and not a branch in the main checkout: the main checkout is usually the live install. The hooks run its `bin/mfl` and the skills are symlinks into it, so half-built code there would run in every session on the machine, including these two. `main` in the main checkout stays releasable at all times.
 
 Below, `mfl` is `bin/mfl` in the main checkout, `<repo>` is the main checkout and `<wt>` is `<repo>-<task>` beside it.
+
+**Waiting for the other side.** Don't ask the user to relay. Start a background command that ends when there is something to act on, for example a pull request from `dev/<task>` whose checks have finished, or a new comment that starts with the other role's prefix:
+
+```bash
+until gh pr list --head dev/<task> --json number --jq '.[0].number' | grep -q .; do sleep 60; done
+gh api "repos/{owner}/{repo}/issues/<n>/comments" --jq '.[] | select(.body | startswith("**Engineer:**")) | .created_at' | tail -1
+```
 
 ## Architect
 
@@ -35,25 +57,26 @@ Below, `mfl` is `bin/mfl` in the main checkout, `<repo>` is the main checkout an
 
 State the goal in one line and the smallest design that reaches it. Read the code the change touches before deciding; a design drawn from memory of the code is wrong in the details that matter. When the design needs more than the brief can hold (a new mechanism, a schema, a trade-off the user should see), write or update a file in `docs/design/` and have the brief point to it. Otherwise the brief is the design.
 
-Split the work so that one step is one reviewable diff: one behavior, a few hundred lines at most. A diff too large to read fully gets skimmed, and skimmed review is no review.
+Split the work so that one issue is one reviewable diff: one behavior, a few hundred lines at most. A diff too large to read fully gets skimmed, and skimmed review is no review.
 
 ### 2. Open the task
 
 ```bash
+gh issue create --title "<the outcome or the defect>" --body-file brief.md      # one per fix or feature
 git -C <repo> worktree add <wt> -b dev/<task>
-mfl work new <task> "<goal>" "Build: <outcome>" "Review and land" --resource path:<wt>/
+mfl work new <task> "<goal>" "Build: #<issue> <outcome>" "Review and land" --resource path:<wt>/
 ```
 
 Naming the worktree as the resource makes the roles enforceable: whoever holds the current step holds the worktree, and the write guard refuses the other session's edits there. The engineer cannot change the branch during review, and the architect cannot "just fix" something while the engineer is mid-step.
 
-Then open the workstream's memory file and add the brief above `## Steps`.
+Under the workstream's `Goal:` line, add one line that lists the issues, so a session reading the board knows where the briefs are.
 
 ### 3. Write the brief
 
-The engineer starts with none of your context and may be a smaller model. The brief is all they have, so it carries what you would say to a capable colleague who has never seen this conversation:
+The engineer starts with none of your context and may be a smaller model. The issue is all they have, so it carries what you would say to a capable colleague who has never seen this conversation:
 
 ```markdown
-## Brief
+**Architect brief.**
 - **Outcome:** what is true when this is done, as behavior someone can observe.
 - **Why:** the problem it solves, so that judgment calls go the right way.
 - **Where:** the files and functions involved, and the design section to read first.
@@ -65,13 +88,13 @@ The engineer starts with none of your context and may be a smaller model. The br
 
 Checks are the part most worth your time. "Works correctly" can't be reviewed; "a second claim on the same step is refused, shown by `test_x`" can. For a defect, the first check is a test that fails before the fix.
 
-Tell the user the task is ready for the engineer.
+Tell the user the task is ready for the engineer, with the issue links. Then watch the issues for questions and the branch for a pull request.
 
 ### 4. Review
 
-Claim the review step (`mfl work next <task>`) when the build step is done. The engineer's result line and report are leads, not evidence: they say what the engineer believes happened.
+Review when the pull request is open and its checks have finished; claim the review step (`mfl work next <task>`) once the build steps are done. The pull request's description is a lead, not evidence: it says what the engineer believes happened.
 
-- **Read the whole diff:** `git -C <repo> diff main...dev/<task>`. Every line, tests included.
+- **Read the whole diff:** `gh pr diff <pr>`, or `git -C <repo> diff main...origin/dev/<task>`. Every line, tests included.
 - **Run it yourself** in the worktree: the test suite, the brief's check commands, and the behavior as a user would meet it (the real CLI, a real hook payload), not only through unit tests.
 - **Try to break it.** For this codebase that means, in particular:
   - two sessions at once, and a process dying half-way;
@@ -85,44 +108,40 @@ Claim the review step (`mfl work next <task>`) when the build step is done. The 
 
 ### 5. Improve or return
 
-Fix small things yourself, on the branch, as your own commits: naming, a missed edge case, a weak test, wording. Sending a two-line fix back costs a round trip and teaches nothing.
+Fix small things yourself, on the branch, as your own commits: naming, a missed edge case, a weak test, wording. Sending a two-line fix back costs a round trip and teaches nothing. Say what you changed in the review.
 
-Return the work when the problem is in the approach, when the fix is bigger than the review, or when the same kind of mistake appears throughout. To return it, edit the workstream file: add a `## Review <n>` section above `## Steps` with numbered findings, then append two steps, then close your review step.
-
-```markdown
-## Review 1
-1. `mfl/coord.py:88` A lapsed lease is revived without checking the holder. Fails: <input → wrong result>. Wanted: <behavior>.
-
-## Steps
-...
-- [ ] 3. Rework: review 1 findings
-  - needs: 2
-- [ ] 4. Review and land
-  - needs: 3
-```
+Return the work when the problem is in the approach, when the fix is bigger than the review, or when the same kind of mistake appears throughout. Post one review whose first line is the verdict, with a comment on each line concerned:
 
 ```bash
-mfl work done <task> 2 "Returned: 1 finding, see Review 1"
+gh api "repos/{owner}/{repo}/pulls/<pr>/reviews" --input review.json
+# review.json: {"event": "COMMENT", "body": "**Architect: changes requested**\n<summary>",
+#               "comments": [{"path": "mfl/coord.py", "line": 88, "body": "**Architect:** ..."}]}
 ```
 
-Append the steps before closing yours; a workstream closes when its last step is done. Each finding gives the place, the failing case and the wanted behavior, so the engineer can act without asking. When a finding traces back to something the brief left out, say so in the finding and write the next brief better; that is the architect's lesson, not the engineer's.
+Each finding gives the failing case and the wanted behavior, so the engineer can act without asking:
+
+> **Architect:** A lapsed lease is revived without checking the holder. Fails: <input → wrong result>. Wanted: <behavior>.
+
+Then add a rework step and a new review step to the workstream file (with `- needs:` lines), and close your review step: `mfl work done <task> <n> "Returned: <k> findings on #<pr>"`. Append the steps before closing yours; a workstream closes when its last step is done. When a finding traces back to something the brief left out, say so in the finding and write the next brief better; that is the architect's lesson, not the engineer's.
 
 ### 6. Land
 
-Only when the checks pass in front of you:
+Only when the checks pass in front of you and CI is green on the commit you reviewed:
 
 ```bash
-git -C <repo> merge --squash dev/<task>      # one commit per task on main
+gh pr review <pr> --comment --body-file verdict.md          # first line: **Architect: approved**
+gh pr merge <pr> --squash --match-head-commit <reviewed commit>
+git -C <repo> pull --ff-only
 ```
 
-Then, in the main checkout: add the changelog entry, bump the version if this is a release, run the full test suite once more on `main`, and commit (the pre-commit privacy gate must print `privacy_scan: clean`). Push only if the user has said pushes are allowed. Close out:
+`--match-head-commit` refuses the merge if anything was pushed after your review. Merging closes the issues the pull request names. Then, in the main checkout: add the changelog entry, bump the version if this is a release, run the full test suite once more on `main`, commit (the pre-commit privacy gate must print `privacy_scan: clean`) and push if the user has said pushes are allowed. Close out:
 
 ```bash
 mfl work done <task> <n> "Landed <commit>: <outcome>; <the check that passed>"
-git -C <repo> worktree remove <wt> && git -C <repo> branch -D dev/<task>
+git -C <repo> worktree remove <wt> && git -C <repo> branch -D dev/<task> && git -C <repo> push origin --delete dev/<task>
 ```
 
-Tell the user in a few lines: what landed and the check you watched pass, what you could not verify, and the one decision that is theirs.
+Tell the user in a few lines what landed and the check you watched pass, and what you could not verify. Then start the next task; don't ask whether to.
 
 ## Engineer
 
@@ -133,13 +152,16 @@ mfl work ls <task>        # the board and the last result
 mfl work next <task>      # claim the next open step
 ```
 
-Read the brief in the workstream's memory file, any `## Review` section, and the design section it points to. Then read the code you are about to change and its tests before writing anything. Work only in `<wt>`.
+Read the issues the step names (`gh issue view <n> --comments`), any open review on the pull request (`gh pr view <pr> --comments`), and the design section the brief points to. Then read the code you are about to change and its tests before writing anything. Work only in `<wt>`.
 
-If the brief is unclear, contradicts the code, or you can see the approach will not work, stop and say so:
+If the brief is unclear, contradicts the code, or you can see the approach will not work, ask on the issue, with the options you see, and mark the step blocked so the board shows it:
 
 ```bash
-mfl work block <task> <n> "<the question, and the options you see>"
+gh issue comment <issue> --body-file question.md          # starts with **Engineer:**
+mfl work block <task> <n> "question on #<issue>"
 ```
+
+Carry on with any step the question does not touch, and watch the issue for the answer.
 
 A wrong guess costs a build and a review; a question costs a minute. The same applies when you find the task is much larger than the brief suggests.
 
@@ -164,27 +186,36 @@ plus every command under the brief's **Checks**, and the changed behavior throug
 
 ### 4. Hand off
 
-Commit to `dev/<task>` in small commits with plain messages; the pre-commit gate must print `privacy_scan: clean`. Don't push. Then close the step with the outcome and its evidence:
+Commit to `dev/<task>` in small commits with plain messages; the pre-commit gate must print `privacy_scan: clean`. Close each step as you finish it:
 
 ```bash
 mfl work done <task> <n> "<what now works>; <N> tests pass; <what was not verified, if anything>"
 ```
 
-and give the user a short report they can relay, or that the architect will read in the transcript:
+When the last build step is done, push the branch and open one pull request. Its description is your report:
+
+```bash
+git -C <wt> push -u origin dev/<task>
+gh pr create --base main --head dev/<task> --title "<outcome>" --body-file report.md
+```
 
 ```markdown
-**Built:** <outcome>, on dev/<task> (<commits>).
+**Engineer:** Closes #<issue>, closes #<issue>.
+
+**Built:** <outcome>.
 **Checks run:** <command → result>, one line each.
 **Not verified:** <what you could not observe, and what would settle it>.
 **Departed from the brief:** <where and why, or "nothing">.
 **Noticed, not changed:** <things outside scope the architect should know>.
 ```
 
-If you have to stop before the step is done, release it with a note that lets the next session continue: `mfl work release <task> <n> "<state, and the next action>"`.
+Never merge it. Watch the pull request: fix a failing CI check without being asked, and when a review arrives with changes requested, claim the rework step, answer each comment with the commit that fixes it or the reason you disagree, push to the same branch, and close the step.
+
+If you have to stop before a step is done, release it with a note that lets the next session continue: `mfl work release <task> <n> "<state, and the next action>"`.
 
 ## When the two disagree
 
-The engineer may think a finding or a brief is wrong, and may be right: they have read that code more recently. Say so with the evidence (a failing case, a line reference) in a `block`, and carry on with whatever is not in dispute. The architect answers with a reason or changes the brief. If it is a matter of what the product should do, it goes to the user with both positions in a line each.
+The engineer may think a finding or a brief is wrong, and may be right: they have read that code more recently. Say so with the evidence (a failing case, a line reference) in a reply to the finding or a comment on the issue, and carry on with whatever is not in dispute. The architect answers with a reason or changes the brief. If it is a matter of what the product should do, it goes to the user with both positions in a line each.
 
 ## A blocked write
 

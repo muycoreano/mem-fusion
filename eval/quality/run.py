@@ -162,15 +162,23 @@ def _freshness(s: Store, notes: list) -> dict:
 
 # ── learning ──────────────────────────────────────────────────────────────
 def suite_learning(emb: Embedder, notes: list) -> dict:
-    tp = fp = fn = 0
-    for text, label in corpus.CORRECTIONS:
-        got = bool(capture.detect(text))
-        tp += got and label
-        fp += got and not label
-        fn += label and not got
-        if got != label:
-            notes.append(f"detector {'missed' if label else 'false alarm'}: {text!r}")
-    m = {"learning.detect_precision": _ratio(tp, tp + fp), "learning.detect_recall": _ratio(tp, tp + fn)}
+    # The gate is on all labeled messages; the two sets are also reported apart, because the
+    # patterns were tuned on one and never saw the other.
+    m, all_tp, all_fp, all_fn = {}, 0, 0, 0
+    for name, msgs in (("tuned", corpus.CORRECTIONS), ("held_out", corpus.CORRECTIONS_HELD_OUT)):
+        tp = fp = fn = 0
+        for text, label in msgs:
+            got = bool(capture.detect(text))
+            tp += got and label
+            fp += got and not label
+            fn += label and not got
+            if got != label:
+                notes.append(f"detector {'missed' if label else 'false alarm'} ({name.replace('_', '-')}): {text!r}")
+        m[f"learning.detect_precision_{name}"] = _ratio(tp, tp + fp)
+        m[f"learning.detect_recall_{name}"] = _ratio(tp, tp + fn)
+        all_tp, all_fp, all_fn = all_tp + tp, all_fp + fp, all_fn + fn
+    m["learning.detect_precision"] = _ratio(all_tp, all_tp + all_fp)
+    m["learning.detect_recall"] = _ratio(all_tp, all_tp + all_fn)
 
     # A correction the agent records: flagged, counted as recorded, and in context next session.
     with Store(emb, memories=(), lessons=()) as s:

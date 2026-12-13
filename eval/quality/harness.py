@@ -39,7 +39,7 @@ _real_embed = embed.embed   # kept before any patch
 def token_vec(text: str) -> list[float]:
     """Deterministic bag-of-words vector: texts that share words are close, others are not."""
     v = [0.0] * config.VECTOR_DIM
-    for tok in _TOKEN.findall(text.lower()) or ["empty"]:   # never the zero vector: its cosine distance is NULL
+    for tok in _TOKEN.findall(text.lower()) or ["empty"]:   # never the zero vector: it has no cosine distance, so it could never be recalled
         v[int.from_bytes(hashlib.md5(tok.encode()).digest()[:4], "big") % config.VECTOR_DIM] += 1.0
     n = math.sqrt(sum(x * x for x in v)) or 1.0
     return [x / n for x in v]

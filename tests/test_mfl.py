@@ -184,6 +184,41 @@ class TestIndexAndSearch(Base):
         self.assertEqual(stat.S_IMODE(os.stat(config.DB_PATH).st_mode), 0o600)
 
 
+class TestZeroVector(Base):
+    """An all-zero vector has no cosine distance (sqlite-vec gives NULL); one must not break search."""
+
+    def setUp(self):
+        super().setUp()
+        index.run(con=self.con, records=[
+            memory("rate-limit", "the rate limit is counted per api key and not per user"),
+            memory("blank-note", "quota window resets at midnight"),
+            memory("deploy-day", "deploys go out on tuesday after the review"),
+        ])
+        mock.patch.object(index, "is_stale", lambda con, state=None: False).start()
+        self.addCleanup(mock.patch.stopall)
+        rid = self.con.execute("SELECT rid FROM items WHERE key='memory:blank-note'").fetchone()[0]
+        self.con.execute("DELETE FROM vec_items WHERE rowid=?", (rid,))
+        self.con.execute("INSERT INTO vec_items(rowid, embedding) VALUES(?,?)", (rid, db.pack([0.0] * config.VECTOR_DIM)))
+        self.con.commit()
+
+    def test_search_ranks_the_rest_by_vector(self):
+        hits, info = search.search("rate limit per api key", con=self.con)
+        self.assertTrue(info["vector"])
+        self.assertEqual(hits[0].key, "memory:rate-limit")
+        self.assertIsNotNone(hits[0].sim)
+
+    def test_item_with_zero_vector_still_matches_by_keyword(self):
+        hits, _ = search.search("quota window midnight", con=self.con, gate=False)
+        hit = next(h for h in hits if h.key == "memory:blank-note")
+        self.assertIsNone(hit.sim)                    # as if it had no vector
+        self.assertTrue(hit.keyword)
+
+    def test_prompt_hook_answers(self):
+        out = hooks.prompt_submit({"session_id": "z", "prompt": "what is the rate limit per api key?"})
+        self.assertNotIn("error", out["status"])
+        self.assertIn("rate-limit", out.get("context", ""))
+
+
 class TestHooks(Base):
     def setUp(self):
         super().setUp()

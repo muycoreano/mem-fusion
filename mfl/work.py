@@ -29,6 +29,7 @@ import contextlib
 import fcntl
 import os
 import re
+import sqlite3
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -177,22 +178,71 @@ def load(slug: str) -> Workstream:
     return ws
 
 
-def all_open() -> list[Workstream]:
-    if not config.MEMORY_DIR.exists():
+SEEN_SCHEMA = """CREATE TABLE IF NOT EXISTS work_seen (
+  path TEXT PRIMARY KEY, mtime_ns INTEGER NOT NULL, size INTEGER NOT NULL, open INTEGER NOT NULL)"""
+
+
+def _marked_open(path: str) -> bool:
+    """Does the file's frontmatter say `work: open`? Reads the first 2 KB only."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return bool(re.search(r"(?m)^work: open\s*$", f.read(2048)))
+    except OSError:
+        return False
+
+
+def _open_paths(con) -> list[str]:
+    """Memory files marked as open workstreams.
+
+    Listing the folder costs one stat per file; opening every file does not scale, and this runs
+    at every SessionStart. So coord.db remembers, per file, its mtime, size and whether it was
+    marked open, and only new or changed files are read. The files stay the truth: the record is
+    checked against the folder on every call, and without a usable one every file is read.
+    """
+    try:
+        with os.scandir(config.MEMORY_DIR) as it:
+            now = {e.path: (st.st_mtime_ns, st.st_size) for e in it
+                   if e.name.endswith(".md") and e.name != "MEMORY.md" and e.is_file()
+                   for st in (e.stat(),)}
+    except OSError:
         return []
+    seen = {}
+    if con is not None:
+        try:
+            con.execute(SEEN_SCHEMA)
+            seen = {r[0]: (r[1], r[2], r[3]) for r in con.execute("SELECT path, mtime_ns, size, open FROM work_seen")}
+        except sqlite3.Error:
+            con = None                    # no usable record: read everything, remember nothing
+    out, changed = [], []
+    for path, (mtime_ns, size) in now.items():
+        old = seen.get(path)
+        if old and old[:2] == (mtime_ns, size):
+            is_open = bool(old[2])
+        else:
+            is_open = _marked_open(path)
+            changed.append((path, mtime_ns, size, int(is_open)))
+        if is_open:
+            out.append(path)
+    gone = [(p,) for p in seen if p not in now]
+    if con is not None and (changed or gone):
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            con.executemany("INSERT INTO work_seen(path, mtime_ns, size, open) VALUES(?,?,?,?) ON CONFLICT(path) "
+                            "DO UPDATE SET mtime_ns=excluded.mtime_ns, size=excluded.size, open=excluded.open", changed)
+            con.executemany("DELETE FROM work_seen WHERE path=?", gone)
+            con.execute("COMMIT")
+        except sqlite3.Error:             # busy or read-only: the next call reads those files again
+            with contextlib.suppress(sqlite3.Error):
+                con.execute("ROLLBACK")
+    return out
+
+
+def all_open(con=None) -> list[Workstream]:
+    """Open workstreams, most recently changed first. `con` (coord.db) makes repeat calls cheap."""
     out = []
-    for p in config.MEMORY_DIR.glob("*.md"):
-        if p.name == "MEMORY.md":
-            continue
+    for path in _open_paths(con):
         try:
-            with open(p, encoding="utf-8") as f:
-                headtxt = f.read(2048)
-        except OSError:
-            continue
-        if not re.search(r"(?m)^work: open\s*$", headtxt):
-            continue
-        try:
-            ws = parse(p)
+            ws = parse(Path(path))
         except WorkError:
             continue                      # a malformed workstream shows up in `mfl work ls <name>`
         if ws and ws.status == "open":
@@ -406,4 +456,4 @@ def board_line(con, ws: Workstream, sid: str | None = None) -> str:
 
 def board(con, sid: str | None = None, limit: int | None = None) -> list[str]:
     limit = config.BOARD_MAX if limit is None else limit
-    return [board_line(con, ws, sid) for ws in all_open()[:limit]]
+    return [board_line(con, ws, sid) for ws in all_open(con)[:limit]]

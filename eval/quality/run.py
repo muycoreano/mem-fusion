@@ -232,6 +232,9 @@ def suite_scale(emb: Embedder, notes: list, sizes=(0, 1000)) -> dict:
             recall = _ratio(*_recall_of(rows, ("lexical", "paraphrase", "stale")))
             base = recall if n == 0 else base
             timed = lambda fn, *a: (time.perf_counter(), fn(*a), time.perf_counter())
+            # The first SessionStart on a store reads every memory file once to find workstreams and
+            # remembers the result; later ones read only what changed. Sessions meet the second case.
+            f0, _, f1 = timed(hooks.session_start, {"session_id": s.sid()})
             t0, _, t1 = timed(hooks.session_start, {"session_id": s.sid()})
             t2, _, t3 = timed(hooks.stop, {"session_id": s.sid()})
             (s.memory / "report-format.md").write_text((s.memory / "report-format.md").read_text() + "\nEdited.\n")
@@ -242,6 +245,7 @@ def suite_scale(emb: Embedder, notes: list, sizes=(0, 1000)) -> dict:
                 f"scale.recall_kept@{n}": _ratio(recall, base) if base else 0.0,
                 f"scale.prompt_p50_ms@{n}": round(pct([r["ms"] for r in rows], 50), 1),
                 f"scale.prompt_p95_ms@{n}": round(pct([r["ms"] for r in rows], 95), 1),
+                f"scale.session_start_first_ms@{n}": round((f1 - f0) * 1000, 1),
                 f"scale.session_start_ms@{n}": round((t1 - t0) * 1000, 1),
                 f"scale.stop_ms@{n}": round((t3 - t2) * 1000, 1),
                 f"scale.stop_after_edit_ms@{n}": round((t5 - t4) * 1000, 1),

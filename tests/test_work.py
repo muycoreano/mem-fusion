@@ -138,6 +138,73 @@ class TestLeases(WorkBase):
         self.assertFalse(coord.covers("artifact:x#a", "artifact:x#b"))
 
 
+class TestOpenWorkstreams(WorkBase):
+    """all_open remembers which files it has read, and still follows every change to the folder."""
+
+    def slugs(self):
+        return sorted(w.slug for w in work.all_open(self.con))
+
+    def note(self, name, text="An ordinary memory, not a workstream."):
+        (config.MEMORY_DIR / f"{name}.md").write_text(f"---\nname: {name}\ndescription: d\n---\n{text}\n")
+
+    def test_changes_between_two_calls_are_seen(self):
+        self.note("plain")
+        self.assertEqual(self.slugs(), ["report-tax"])
+        work.new("second", "Another task", ["only step"])                 # created
+        self.assertEqual(self.slugs(), ["report-tax", "second"])
+        work.claim(self.con, "second", A, 1)
+        work.done(self.con, "second", 1, A, "ok")                         # closed by its last step
+        self.assertEqual(self.slugs(), ["report-tax"])
+        p = config.MEMORY_DIR / "report-tax.md"
+        p.write_text(p.read_text().replace("work: open", "work: closed"))   # closed by hand
+        self.assertEqual(self.slugs(), [])
+        p.write_text(p.read_text().replace("work: closed", "work: open"))   # and reopened
+        self.assertEqual(self.slugs(), ["report-tax"])
+        p.unlink()                                                        # deleted
+        self.assertEqual(self.slugs(), [])
+        self.note("plain", "---\nwork: open\n---\nnot frontmatter")       # a plain memory rewritten into one
+        (config.MEMORY_DIR / "plain.md").write_text(
+            "---\nname: plain\ndescription: d\nwork: open\n---\nGoal: g\n\n## Steps\n- [ ] 1. a step\n")
+        self.assertEqual(self.slugs(), ["plain"])
+
+    def test_unchanged_folder_is_not_read_again(self):
+        for i in range(20):
+            self.note(f"plain-{i}")
+        real, calls = work._marked_open, []
+        with mock.patch.object(work, "_marked_open", lambda p: calls.append(p) or real(p)):
+            self.assertEqual(self.slugs(), ["report-tax"])
+            self.assertEqual(len(calls), 21)            # first call: every file
+            calls.clear()
+            self.assertEqual(self.slugs(), ["report-tax"])
+            self.assertEqual(calls, [])                 # second call: none
+            self.note("plain-3", "Edited.")
+            self.assertEqual(self.slugs(), ["report-tax"])
+            self.assertEqual([Path(c).name for c in calls], ["plain-3.md"])   # then only what changed
+
+    def test_another_connection_shares_the_record(self):
+        self.slugs()
+        other = coord.connect()
+        self.addCleanup(other.close)
+        with mock.patch.object(work, "_marked_open", side_effect=AssertionError("read a file")):
+            self.assertEqual([w.slug for w in work.all_open(other)], ["report-tax"])
+
+    def test_without_a_usable_record_every_file_is_read(self):
+        self.note("plain")
+        self.assertEqual([w.slug for w in work.all_open()], ["report-tax"])      # no connection
+        dead = coord.connect()
+        dead.close()
+        self.assertEqual([w.slug for w in work.all_open(dead)], ["report-tax"])  # a closed one
+        self.con.execute("DROP TABLE IF EXISTS work_seen")
+        self.con.execute("CREATE TABLE work_seen (unexpected TEXT)")             # a record it can't use
+        self.assertEqual(self.slugs(), ["report-tax"])
+
+    def test_record_does_not_touch_leases_or_schema_version(self):
+        work.claim(self.con, "report-tax", A, 1)
+        self.slugs()
+        self.assertEqual(len(coord.all_leases(self.con)), 1)
+        self.assertEqual(self.con.execute("PRAGMA user_version").fetchone()[0], coord.SCHEMA_VERSION)
+
+
 class TestGuard(WorkBase):
     def setUp(self):
         super().setUp()

@@ -333,8 +333,11 @@ class TestPendingQueue(Base):
         mock.patch.object(index, "is_stale", lambda con, state=None: False).start()
         self.addCleanup(mock.patch.stopall)
         with mock.patch.object(capture, "LOCK_WAIT", 0.2), capture._locked(config.PENDING_PATH):
-            with self.assertRaises(TimeoutError):        # a stuck writer can't hold a hook past its time limit
-                hooks.stop({"session_id": "busy"})
+            with self.assertRaises(TimeoutError):        # a stuck writer can't hold another past LOCK_WAIT
+                capture.add_pending("another correction", ["wrong"], "busy", "hook")
+            status = hooks.stop({"session_id": "busy"})["status"]   # the hook reports it and carries on
+        self.assertIn("not queued yet", status)
+        self.assertIn("nothing new to store", status)    # the rest of Stop still ran
         self.assertEqual(capture.load_pending(), [])
         self.assertIn("NOT recorded", hooks.stop({"session_id": "busy"})["status"])   # retried at the next Stop
         self.assertEqual(len(capture.load_pending()), 1)

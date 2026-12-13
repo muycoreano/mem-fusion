@@ -303,18 +303,22 @@ def stop(evt: dict) -> dict:
     sid = evt.get("session_id") or "unknown"
     st = _load_state(sid)
     flags = st.get("flags", [])
-    notes, queued, recorded = [], [], 0
+    notes, queued, recorded, kept = [], [], 0, []
     state = sources.scan()
     if flags:
         for f in flags:
             if not _written_since(state, f["ts"]):   # nothing recorded in lessons or memory since the correction
-                e = capture.add_pending(f["text"], f["signals"], sid, source="hook")
+                try:
+                    e = capture.add_pending(f["text"], f["signals"], sid, source="hook")
+                except TimeoutError:                 # the queue is held by a stuck writer: keep the flag for the
+                    kept.append(f)                   # next Stop, and still store this turn's changes below
+                    continue
                 if e:
                     queued.append(e["id"])
                     log.info("unrecorded correction queued %s", e["id"])
             else:
                 recorded += 1
-        st["flags"] = []
+        st["flags"] = kept
         _save_state(sid, st)
     with closing(db.connect()) as con:
         stale = index.is_stale(con, state)
@@ -335,6 +339,9 @@ def stop(evt: dict) -> dict:
         notes.append("nothing new to store")
     if recorded:
         notes.insert(0, f"✓ {recorded} correction(s) recorded")
+    if kept:
+        notes.insert(0, f"⚠ {len(kept)} correction(s) not queued yet (queue busy), retried at the next Stop")
+        log.warning("pending queue busy sid=%s kept=%s", sid[:8], len(kept))
     if queued:
         notes.insert(0, f"⚠ {len(queued)} correction(s) NOT recorded, queued {', '.join(queued)}")
     log.info("stop sid=%s flags=%s queued=%s res=%s", sid[:8], len(flags), queued, res)

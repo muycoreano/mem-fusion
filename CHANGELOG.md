@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Corrected-Once benchmark (`eval/corrected_once/`):** twelve synthetic cases run through `claude -p` with no memory, native auto memory, and native plus mem-fusion, at two store sizes. First results are in TEST-RESULTS.md: 1/12, 12/12 and 12/12 on a small store; native 5/12 and mem-fusion 8/12 with 400 unrelated memories.
+
 ---
 
 ## [1.1.0] — 2026-12-13

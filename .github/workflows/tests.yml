@@ -14,17 +14,24 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, ubuntu-latest]
+    env:
+      MFL_NO_REEXEC: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - run: pip install sqlite-vec
-      - run: python -I -W error::ResourceWarning -m unittest discover -s tests
-        env:
-          MFL_NO_REEXEC: "1"
+      - name: Python that can load SQLite extensions
+        # The macOS build that actions/setup-python installs cannot (see INSTALL.md, Troubleshooting);
+        # Homebrew's and Ubuntu's can.
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            command -v "$(brew --prefix)/bin/python3" >/dev/null || brew install python
+            PY="$(brew --prefix)/bin/python3"
+          else
+            PY=python3
+          fi
+          "$PY" -m venv .venv
+          .venv/bin/pip install --quiet sqlite-vec
+          .venv/bin/python -c "import sys, sqlite3, sqlite_vec; c = sqlite3.connect(':memory:'); c.enable_load_extension(True); sqlite_vec.load(c); print(sys.version)"
+      - run: .venv/bin/python -I -W error::ResourceWarning -m unittest discover -s tests
       - name: Quality scorecard
         if: always()
-        run: python -I eval/quality/run.py --sizes 0,1000 >> "$GITHUB_STEP_SUMMARY"
-        env:
-          MFL_NO_REEXEC: "1"
+        run: .venv/bin/python -I eval/quality/run.py --sizes 0,1000 | tee -a "$GITHUB_STEP_SUMMARY"

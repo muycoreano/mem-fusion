@@ -271,7 +271,7 @@ def new(slug: str, goal: str, steps: list[str], resources: list[str] = (), *, pa
     lines = ["---", f"name: {slug}", f"description: {desc}", "metadata:", "  type: project",
              f"  as_of: {time.strftime('%Y-%m-%d')}", "work: open", "---", f"Goal: {goal.strip()}"]
     if resources:
-        lines.append(f"Resources: {', '.join(coord.norm(r) for r in resources)}")
+        lines.append(f"Resources: {', '.join(_one(r) for r in resources)}")   # as written; normalized when claimed
     lines += ["", "## Steps"]
     for i, s in enumerate(steps, 1):
         lines.append(f"- [ ] {i}. {s}")

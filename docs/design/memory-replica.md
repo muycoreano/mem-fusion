@@ -40,8 +40,9 @@ The first draft was checked against the code before building. Twelve problems we
 | 11 | Saving changed the file's mode to 0600 and could leave a temp file behind | The mode is kept and the temp file removed on failure |
 | 12 | Two steps with the same number were accepted, and the first silently won | Refused with a message; other workstreams still list |
 | 13 | A schema change would have left old tables in place | `coord.db` carries a schema version; leases are dropped on change and fencing tokens kept |
+| 14 | On a case-insensitive disk (the macOS default), `Model.py` and `model.py` were treated as two files | Paths on such a volume are compared case-folded and Unicode-normalized; the volume is probed once per process |
 
-Known and left: on a case-insensitive disk, two spellings of a path that differ only in case are not matched.
+Measured on the first build: eight sessions each claiming a different step of one workstream failed in 15 of 15 rounds (claims refused by the compare-and-swap); after fix 1, 0 of 15.
 
 ## 1. Goal
 

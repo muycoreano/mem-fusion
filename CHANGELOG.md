@@ -46,7 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The bundled skill moved from `skill/` to `skills/mem-fusion/`. Re-point the link: `ln -sfn ~/code/mem-fusion/skills/mem-fusion ~/.claude/skills/mem-fusion`.
 
 ### Fixed
-- **Second review of the 1.1.0 code (`docs/design/memory-replica.md` §0.1), 12 new tests:**
+- **Second review of the 1.1.0 code (`docs/design/memory-replica.md` §0.1), 13 new tests:**
   - **Lost update:** two sessions changing different steps of one workstream could overwrite each other. Every change now runs under one machine-wide file lock.
   - **Shared resources:** claiming a second step dropped the session's own overlapping claims, and finishing one step released a resource another still needed. A claim is now keyed by resource and step.
   - **Text between steps** was deleted on save; it is kept.
@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **SessionEnd** clears the closing session's `claimed:` lines from the workstream memory.
   - **Guard:** waits 150 ms for a busy database (was 5 s), then allows the call.
   - **Paths:** `path:<dir>` covers the folder's contents without a trailing slash.
+  - **Path case:** on a case-insensitive disk, two spellings of one file now match.
   - **Files:** a save keeps the file's mode and leaves no temp file on failure.
   - **Duplicate step numbers** are refused.
   - **`coord.db`** carries a schema version.

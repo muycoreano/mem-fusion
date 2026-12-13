@@ -14,6 +14,7 @@ or any `res:<string>`. Two resources conflict when one covers the other.
 import os
 import sqlite3
 import time
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -99,8 +100,31 @@ def norm(resource: str) -> str:
     if kind == "path" and rest:
         p = os.path.realpath(os.path.expanduser(rest))
         dir_ = rest.endswith("/") or os.path.isdir(p)
+        if _folds_case(p):   # macOS default: `Model.py` and `model.py` are one file
+            p = unicodedata.normalize("NFC", p).casefold()
         return f"path:{p}/" if dir_ and p != "/" else f"path:{p}"
     return resource
+
+
+_FOLDS: dict[int, bool] = {}
+
+
+def _folds_case(p: str) -> bool:
+    """Is the volume holding `p` case-insensitive? Asked of the nearest existing folder, once per volume."""
+    d = p
+    while d != "/" and not os.path.isdir(d):
+        d = os.path.dirname(d)
+    try:
+        dev = os.stat(d).st_dev
+        if dev not in _FOLDS:
+            probe = d
+            while probe != "/" and os.path.basename(probe).swapcase() == os.path.basename(probe):
+                probe = os.path.dirname(probe)   # need a name with a letter in it
+            alt = os.path.join(os.path.dirname(probe), os.path.basename(probe).swapcase())
+            _FOLDS[dev] = probe != "/" and os.path.exists(alt) and os.path.samefile(probe, alt)
+        return _FOLDS[dev]
+    except OSError:
+        return False
 
 
 def covers(a: str, b: str) -> bool:

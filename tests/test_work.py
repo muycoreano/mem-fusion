@@ -303,6 +303,16 @@ class TestReviewFixes(WorkBase):
             work.load("par")
         self.assertEqual([w.slug for w in work.all_open()], ["report-tax"])
 
+    def test_case_spelling_matches_on_case_insensitive_disk(self):
+        up = self.target.with_name("MODEL.PY")
+        if not (up.exists() and os.path.samefile(up, self.target)):
+            self.skipTest("case-sensitive volume")
+        work.claim(self.con, "report-tax", A, 1); work.done(self.con, "report-tax", 1, A, "ok")
+        work.claim(self.con, "report-tax", A, 2)
+        self.assertIsNotNone(self.edit(B, up))
+        self.assertIsNotNone(self.edit(B, self.tmp / "Model.py"))
+        self.assertIsNone(self.edit(A, up))
+
     def test_steal_does_not_skip_needs(self):
         with self.assertRaises(work.WorkError):
             work.claim(self.con, "report-tax", A, 2, force=True)

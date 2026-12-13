@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The bundled skill moved from `skill/` to `skills/mem-fusion/`. Re-point the link: `ln -sfn ~/code/mem-fusion/skills/mem-fusion ~/.claude/skills/mem-fusion`.
 
 ### Fixed
+- Correction detection ignores subagent hand-backs and task notifications (`<agent-message>`, `<task-notification>`), including frames cut off without a closing tag. They caused 3 of 4 false pending corrections on 2026-12-10.
+- After `/compact` or `/clear`, recall works again: SessionStart clears the session's `seen` list, so matching lessons and memories are re-injected instead of skipped as already shown.
 - `UPGRADE.md` export script:
   - `name` now equals the file name (it swapped `_` for `-`, which made the audit warn on every exported file).
   - A memory with no v0 timestamp gets the oldest date in the export instead of an empty `as_of`. An empty value fell back to the file's mtime and ranked the memory as new.

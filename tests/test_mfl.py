@@ -243,6 +243,20 @@ class TestHooks(Base):
         self.assertIn("1 correction(s)", r["context"])
         self.assertIn("mem-fusion ▸ active", r["status"])
 
+    def test_compaction_reinjects_recall(self):
+        q = {"session_id": "c", "prompt": "how do I rollback the production deploy"}
+        self.assertIn("<mem-fusion-recall", hooks.prompt_submit(q)["context"])
+        self.assertNotIn("<mem-fusion-recall", hooks.prompt_submit(q)["context"])
+        with mock.patch.object(embed, "warm", lambda: True):
+            hooks.session_start({"session_id": "c", "source": "compact"})
+        self.assertIn("<mem-fusion-recall", hooks.prompt_submit(q)["context"])
+
+    def test_agent_messages_are_not_corrections(self):
+        msg = ('<agent-message from="a1">[Subagent hand-back] NO, that is wrong, NEVER do this.</agent-message>')
+        self.assertEqual(capture.detect(msg), [])
+        self.assertEqual(capture.detect('<task-notification>DON\'T stop</task-notification>'), [])
+        self.assertTrue(capture.detect(msg + " no, that's wrong"))
+
     def test_main_emits_json_with_status(self):
         out = io.StringIO()
         with mock.patch.object(sys, "stdin", io.StringIO(json.dumps({"session_id": "j", "prompt": "how do I rollback the production deploy"}))), \

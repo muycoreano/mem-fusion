@@ -45,7 +45,7 @@ _COMPILED = [(k, re.compile(p, re.I | re.M)) for k, p in PATTERNS]
 # Emphasis: a capitalised negation or absolute ("there is NO retry") often overrides a wrong fact.
 _EMPHATIC = re.compile(r"\b(NO|NOT|NEVER|ALWAYS|DON'?T|WRONG)\b")
 _STRIP = [re.compile(r"```.*?```", re.S),
-          re.compile(r"<(system-reminder|pasted_content|command-[\w-]+|local-command-[\w-]+)[^>]*>.*?</\1>", re.S)]
+          re.compile(r"<(system-reminder|pasted_content|command-[\w-]+|local-command-[\w-]+|agent-message|task-notification)[^>]*>.*?(?:</\1>|\Z)", re.S)]
 
 
 def clean_user_text(text: str) -> str:

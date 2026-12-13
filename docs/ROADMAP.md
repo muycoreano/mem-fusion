@@ -123,9 +123,9 @@ Score = pain (§2) × chance Anthropic won't solve it (§4) × fit with mem-fusi
 
 ### 1.0.3: fix what the research exposed (days)
 
-- **Stop flagging non-user text as corrections.** The prompt hook runs on any text that comes in as a user turn, including subagent hand-backs (`<agent-message …>`) and system notifications. In the author's own use on 2026-12-10, 3 of 4 pending corrections were subagent reports. Skip prompts that begin with harness frames.
+- **Done (2026-12-12): Stop flagging non-user text as corrections.** The prompt hook runs on any text that comes in as a user turn, including subagent hand-backs (`<agent-message …>`) and system notifications. In the author's own use on 2026-12-10, 3 of 4 pending corrections were subagent reports. Skip prompts that begin with harness frames.
   *Measure:* the false-flag rate on a labelled set that includes agent messages.
-- **Survive compaction.** The prompt hook skips every item already shown in the session (`seen`), so after `/compact` a recalled lesson is never re-sent.
+- **Done (2026-12-12): Survive compaction.** SessionStart `compact` or `clear` now clears `seen` and re-sends the live rules; matching items come back on the next prompt. PostCompact re-injection of the last turn's items is still open. The prompt hook skips every item already shown in the session (`seen`), so after `/compact` a recalled lesson is never re-sent.
   - On a SessionStart `compact` event, clear `seen`.
   - Re-inject the live rules and the last turn's recalled items.
   - Use a PostCompact hook as well where it is available.

@@ -110,6 +110,13 @@ def _home(p: str) -> str:
 
 # ── SessionStart ──────────────────────────────────────────────────────────
 def session_start(evt: dict) -> dict:
+    # After a compaction or /clear the earlier recall is gone from context: forget what was
+    # injected so matching items come back on the next prompt.
+    if evt.get("source") in ("compact", "clear") and evt.get("session_id"):
+        st = _load_state(evt["session_id"])
+        if st.get("seen"):
+            st["seen"] = []
+            _save_state(evt["session_id"], st)
     with closing(db.connect()) as con:
         return _session_start(con)
 

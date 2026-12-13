@@ -10,13 +10,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `docs/design/memory-replica.md`: one design for memory across every surface and many sessions at once, for one user. It covers concurrent-session leases, fencing tokens and step claims; Desktop chat and Cowork through `mfl mcp`; cross-vendor guests behind a quarantine gate; peer machines with journaled replicas; and reconciliation of every colliding write. It replaces the concurrent-sessions, desktop-replica and replicas-1.1 designs. Sharing between people is a separate, later design.
+- `docs/design/memory-replica.md`: one 1.4 design for memory everywhere, for one user, merging three earlier designs:
+  - **Concurrent sessions (new):** work becomes a workstream memory with steps. A session claims a step with a lease that its hooks renew and that expires on its own. A fencing token rejects a late write from an expired holder. A claim takes all the resources a step touches or none. A PreToolUse deny stops edits to a resource another session holds, and memory edits are compare-and-swap. New commands: `mfl work ls|next|claim|done|release|block|new|steal`.
+  - **The user's other machines (new):** a second machine keeps a local replica and journals its writes to the share folder. The home machine merges them and turns a conflicting edit into a pending item. Claims across machines are advisory.
+  - **Desktop chat and Cowork:** `mfl mcp` gains `work_*` tools and compare-and-swap in `memory_record`.
+  - **Grok and Gemini:** these guests stay behind the accept/reject gate and also read the work board in `digest.md`.
+  - **Reconciliation:** a table settles every write that can collide.
+  - **Sharing between people:** marked as a separate, later design that builds on this one.
+  - **Build order:** concurrency comes first, then Desktop, guests and peers.
 - `docs/ROADMAP.md`: research-based roadmap (user-reported pain, the memory-tool landscape, what Anthropic is likely to absorb) and the plan for 1.0.3–1.4. The README roadmap section now summarizes it; replicas move to 1.4.
 - `/be-creative` (experimental), `skills/be-creative/`: for one prompt, the UserPromptSubmit hook injects distant memories (`mfl/far.py`) instead of recall and turns correction detection off; the skill turns them into ideas by forced connection. `mfl far "<problem>"` from the command line. Settings `MFL_FAR_K`, `MFL_FAR_SAMPLE`, `MFL_FAR_BAND`, `MFL_FAR_COOLDOWN_DAYS`, `MFL_FAR_EXCLUDE`. 13 ms at 10k memories, 59 ms at 100k.
 - `skills/self-reflection/`, an optional skill: a daily unattended run that reviews the day's sessions and the whole memory store, makes its own improvements with a criterion for each, and scores them the next day. Staged edits are audited and backed up before install.
 - `UPGRADE.md`: moving a v0.x install to 1.0. It covers backing up Qdrant, exporting memories to Markdown files with duplicates removed, removing v0.x, and updating skills and scheduled jobs that call the old MCP tools.
 
 ### Changed
+- Design docs: `concurrent-sessions.md`, `desktop-replica.md` and `replicas-1.1.md` are removed, merged into `memory-replica.md`. README and ROADMAP 1.4 now describe the four build steps and link the merged design.
 - The bundled skill moved from `skill/` to `skills/mem-fusion/`. Re-point the link: `ln -sfn ~/code/mem-fusion/skills/mem-fusion ~/.claude/skills/mem-fusion`.
 
 ### Fixed

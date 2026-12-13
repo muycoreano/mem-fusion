@@ -51,7 +51,8 @@ The numbers need no Ollama: `eval/quality/vectors.bin` holds the vectors `nomic-
 | | Irrelevant prompts that got an injection | 1 of 10 | ≤ 10% |
 | | Retired or superseded items served | 0 | 0 |
 | | Edits taking effect by the next session (edit, retire, delete, supersede, add, newest first) | 6 of 6 | all |
-| Learning | Correction detector precision / recall on 80 labeled messages | 94% / 75% | ≥ 93% / ≥ 75% |
+| Learning | Correction detector precision / recall on 140 labeled messages | 99% / 94% | ≥ 97% / ≥ 93% |
+| | The same on the 60 held-out messages the patterns were never tuned on | 96% / 87% | ≥ 90% / ≥ 80% |
 | | Recorded correction recalled by a later, differently worded prompt (12 cases) | 12 of 12 | all |
 | | Unrecorded correction queued, shown next session, cleared when resolved | 5 of 5 | all |
 | Scale | Recall kept with 1,000 / 10,000 unrelated items | 97.5% / 97.5% | ≥ 97% |
@@ -71,7 +72,7 @@ Timings are in-process on an Apple M1 Max and exclude the embedder (about 90 ms 
 - **Corrections were lost when sessions ended together** (fixed since: the queue is now written under a lock). `capture.add_pending` read, rewrote and renamed `pending.jsonl` through one shared `pending.tmp`, with no lock. With 12 Stop hooks at once, up to 4 of 12 corrections never reached the queue, and a Stop hook sometimes reported `FileNotFoundError`.
 - **SessionStart cost grew with the store** (fixed since: the board remembers which files it has read). Building the workstream board opened every memory file (`work.all_open`): 430 ms at 10,000 memories, most of the hook. The table above this section has 43 ms at that size, measured before workstreams existed.
 - **Recall was weak on paraphrase and precision was low** (improved since: rank adjustments sized in ranks, and a gate relative to the best hit; the table shows the result). On the first scorecard about half of the paraphrased prompts missed (52%), and three of five injected items were not the wanted one. This matches the 20-prompt eval above (87% recall, 51% precision) on a public corpus that anyone can rerun.
-- **The detector misses polite and indirect corrections** ("please use the template next time", "that test was passing before your change") and flags "broken" and "always" in ordinary requests. `run.py -v` lists every miss.
+- **The detector missed polite and indirect corrections** ("please use the template next time", "that test was passing before your change") and flagged "broken" and "always" in ordinary requests (improved since: new pattern kinds, and guards for questions and relayed words). The first 80 labeled messages flattered it: on 60 more, written before any pattern was changed, the old patterns caught 2 of 30 corrections. The new ones catch 26 of 30 there, and those 60 stay held out: patterns are tuned on the 80 and judged on the 60. `run.py -v` lists every miss.
 
 Both defects were first recorded in `thresholds.json` with a `known` note, which reports a miss without failing the gate; the notes came out with the fixes, so both gates are on. A new defect that cannot be fixed at once is recorded the same way.
 
@@ -81,7 +82,7 @@ Both defects were first recorded in `thresholds.json` with a `known` note, which
 - Whether a model follows a recalled rule. That is `eval/corrected_once`, which needs `claude -p` and costs money.
 - Semantic crowding at scale under the default embedder. Scale filler gets hashed bag-of-words vectors, so it crowds keyword search only. `--embedder ollama --suite scale` embeds the filler for real: recall kept at 1,000 items was 94% that way.
 - How far apart relevant items sit on a real store. The corpus texts are short, so related items score close together; on a private store of longer memories a relative-gate margin of 0.06, the best value here, lost 3 of 23 expected items, and 0.12 lost none. Settings chosen on this corpus need a check on a real store before they ship.
-- Detector quality on real conversations: the 80 messages are invented.
+- Detector quality on real conversations: the 140 messages are invented.
 - `/be-creative`, peer machines and anything outside Claude Code's hooks.
 
 ## Corrected-Once: versus Claude Code without mem-fusion (2026-12-13)

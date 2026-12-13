@@ -16,13 +16,17 @@ from pathlib import Path
 
 from . import config, coord
 
+# A pattern may carry guards for words that are a correction only in some sentences:
+#   STATED  the sentence is not a question ("should I always use a transaction here?" is not a rule)
+#   OWN     the user is not relaying someone else's words ("the customer said the page is broken")
+STATED, OWN = 1, 2
 PATTERNS = [
     # Generic correction phrasing.
     ("wrong",     r"\b(that'?s|that is|this is|you'?re|you are|it'?s|is)\s+(wrong|incorrect|not right|not correct|outdated|stale)\b"),
     ("wrong",     r"\bwrong\s+(number|figure|amount|value|date|file|answer|account|price|dose|units?)\b"),
     ("repeat",    r"\bi (already |just )?(told|said|asked|mentioned|explained)\b.{0,40}\b(you|before|already|earlier|last time|yesterday)\b"),
     ("repeat",    r"\b(as|like) i (said|told you|mentioned)\b"),
-    ("repeat",    r"\byou (keep|always|still)\b"),
+    ("repeat",    r"\byou('?re| are|'?ve| have)? (keep|always|still)\b"),
     ("repeat",    r"\bhow many times\b"),
     ("stop",      r"\b(stop|quit) (doing|asking|saying|using|making|adding)\b"),
     ("why",       r"\bwhy (are|did|do|would) you (still |keep |even )?\w+"),
@@ -35,15 +39,41 @@ PATTERNS = [
     ("dont",      r"\b(don'?t|do not|never) (ever )?(do|ask|use|say|send|assume|round|guess|invent)\b"),
     # Terse owner-style corrections, tuned on real transcripts:
     # failure call-outs, undo orders, "fix X", quality verdicts, "of course ...".
-    ("failed",    r"\b(doesn'?t|does not|didn'?t|did not|isn'?t|is not)\s+(actually\s+)?(work|working|run|running)\b|\bbroken\b"),
+    ("failed",    r"\b(doesn'?t|does not|didn'?t|did not|isn'?t|is not)\s+(actually\s+)?(work|working|run|running)\b|\bbroken\b", OWN),
     ("undo",      r"^\s*(undo|revert|roll ?back|back out)\b"),
     ("fix",       r"\bfix (slide|the|this|that|it|my|your|these|those)\b"),
-    ("quality",   r"\b(not (helpful|useful|right|what i (asked|wanted)))\b|\b(super |too |way too )(light(weight)?|thin|vague|generic|conservative|long|verbose)\b"),
+    ("quality",   r"\b(not (helpful|useful|right|what i (asked|wanted)))\b"),
+    ("quality",   r"\b(super |too |way too )(light(weight)?|thin|vague|generic|conservative|long|verbose|wordy|short|dense|"
+                  r"formal|casual|complicated|complex|detailed|much)\b|\bover-?(complicat|engineer|think)\w+", STATED),
     ("obvious",   r"\bof course (i|we|you|it)\b|\bjust (put|use|make|do) (in |it |good |the )"),
     # Standing instructions worth recording even when nothing was wrong.
-    ("remember",  r"\bremember (that|this|it)\b|\bfrom now on\b|\bgoing forward\b|\b(should|must) always be\b|\balways (assume|use|do)\b"),
+    ("remember",  r"\bremember (that|this|it)\b|\bfrom now on\b|\bgoing forward\b"),
+    ("remember",  r"\b(should|must) always be\b|\balways (assume|use|do)\b", STATED),
+    # Indirect and polite corrections: no trigger word, the message only says what is off.
+    ("remember",  r"\b(next time|in (the )?future)\b", STATED),                       # "please use the template next time"
+    ("still",     r"\bstill\b.{0,30}\b(old|wrong|missing|broken|off|not|same|fail\w*|tim(es|ing|ed) out)\b|"
+                  r"\b(old|wrong|missing|broken|off|same)\b.{0,30}\bstill\b", STATED),   # "the footer still has the old address"
+    ("again",     r"\byou\b.{0,40}\bagain\b|\bagain with\b|\bagain[.!]", STATED),      # "again with the bullet points"
+    ("prefer",    r"\bi('d| would) (rather|prefer)( that)? (you|we|it)\b|\bi('d| would) rather not\b"),   # "I'd rather you asked first"
+    ("almost",    r"^\s*(not quite|not exactly|almost|nearly|close)\s*[,:;.\u2014-]|\b(close|almost|nearly|good),? but\b", STATED),   # "not quite: after tax"
+    ("regressed", r"\b(was|were|worked|passed|passing|green|fine)\b.{0,40}\b(before|until) (you|your)\b"),   # "that was passing before your change"
+    ("mixed",     r"\byou\b.{0,25}\b(mixed up|confused|swapped|switched|flipped|reversed)\b|\b(wrong|other) way (a)?round\b"),   # "you mixed up the two customers"
+    ("asked",     r"\bi (asked for|specified|meant|said|wanted)\b(?! to\b)|\bi (never|didn'?t|did not) (say|said|ask|asked|want|tell|told)\b", STATED),   # "I asked for a table"
+    ("agreed",    r"\bwe (agreed|decided|settled)\b|\byou know (that|this|better)\b", STATED),   # "we don't deploy on Fridays, you know that"
+    ("off",       r"\boff by\b|\b(doesn'?t|don'?t|do not|does not) add up\b|\b(leaves?|left) out\b", STATED + OWN),   # "the dates are off by one"
+    ("contrast",  r",\s*not\s+\w+(\s+\w+){0,2}\s*[.!]?\s*$|^\s*not (the|that|this|a|an|all)\b", STATED),   # "the staging bucket, not production"
+    ("notwhat",   r"\b(that|this|it)('?s| is| was)? ?(isn'?t|wasn'?t|not) (what|how|where|the)\b", STATED),   # "that isn't what the ticket says"
+    ("undo",      r"\b(go|switch|change( it| that| this)?) back to\b|\bput (it|that|this|them) back\b", STATED),   # "go back to the earlier layout"
+    ("dont",      r"^\s*(please,? )?(don'?t|do not|never)\b(?! mind\b)", STATED),      # "please don't reformat the file"
+    ("missed",    r"\byou('ve| have)? (left out|dropped|removed|deleted|overwrote|overwritten|broke|lost|duplicated)\b", STATED),   # "you dropped the last row"
+    ("youre",     r"\byou'?re (over\w+|missing|ignoring|assuming|guessing)\b"),      # "you're overthinking it"
 ]
-_COMPILED = [(k, re.compile(p, re.I | re.M)) for k, p in PATTERNS]
+
+
+_COMPILED = [(k, re.compile(p, re.I | re.M), (g or [0])[0]) for k, p, *g in PATTERNS]
+_SENTENCE_END = re.compile(r"[.!?\n]")
+_RELAYED = re.compile(r"\b(said|says|say|told (me|us)|reports?|reported|mentioned|complain(s|ed)|claims?|claimed|"
+                      r"according to|heard|writes?|wrote)\b", re.I)
 # Emphasis: a capitalised negation or absolute ("there is NO retry") often overrides a wrong fact.
 _EMPHATIC = re.compile(r"\b(NO|NOT|NEVER|ALWAYS|DON'?T|WRONG)\b")
 _STRIP = [re.compile(r"```.*?```", re.S),
@@ -56,12 +86,29 @@ def clean_user_text(text: str) -> str:
     return text.strip()
 
 
+def _guarded(text: str, m: re.Match, guards: int) -> bool:
+    """Is this match in a sentence its pattern's guards rule out?"""
+    start = max(text.rfind(c, 0, m.start()) for c in ".!?\n") + 1
+    end = _SENTENCE_END.search(text, m.end() - 1 if text[m.end() - 1] in ".!?\n" else m.end())
+    if guards & STATED and end and end.group() == "?":
+        return True
+    return bool(guards & OWN and _RELAYED.search(text, start, m.start()))
+
+
 def detect(text: str) -> list[str]:
     """Return the signal kinds found in the user's own words (empty = not a correction)."""
     text = clean_user_text(text)
     if len(text) < 2:
         return []
-    found = {k for k, rx in _COMPILED if rx.search(text)}
+    found = set()
+    for k, rx, guards in _COMPILED:
+        if k in found:
+            continue
+        for m in rx.finditer(text):
+            if guards and _guarded(text, m, guards):
+                continue
+            found.add(k)
+            break
     if _EMPHATIC.search(text) and not text.isupper():
         found.add("emphatic")
     return sorted(found)

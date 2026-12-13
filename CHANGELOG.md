@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `docs/design/concurrent-sessions.md`: design for parallel sessions on one store without collisions. It uses leases with heartbeat, fencing tokens, all-or-nothing claims on workstream steps, a PreToolUse deny on held resources, and compare-and-swap for memory edits, and extends to Desktop and replicas (planned first in 1.4).
 - `docs/design/desktop-replica.md`: design for one memory across Claude Code, Claude Desktop chat and Cowork (a local MCP Desktop Extension; planned for 1.4).
 - `docs/ROADMAP.md`: research-based roadmap (user-reported pain, the memory-tool landscape, what Anthropic is likely to absorb) and the plan for 1.0.3–1.4. The README roadmap section now summarizes it; replicas move to 1.4.
 - `/be-creative` (experimental), `skills/be-creative/`: for one prompt, the UserPromptSubmit hook injects distant memories (`mfl/far.py`) instead of recall and turns correction detection off; the skill turns them into ideas by forced connection. `mfl far "<problem>"` from the command line. Settings `MFL_FAR_K`, `MFL_FAR_SAMPLE`, `MFL_FAR_BAND`, `MFL_FAR_COOLDOWN_DAYS`, `MFL_FAR_EXCLUDE`. 13 ms at 10k memories, 59 ms at 100k.

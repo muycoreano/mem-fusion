@@ -175,7 +175,9 @@ Every memory tool publishes chat Q&A scores. None publishes whether the agent st
 
 ### 1.4: one memory across Claude surfaces, then replicas
 
-First, Claude Desktop chat and Cowork share the Code store through a local MCP Desktop Extension (`mfl mcp`). There are no hooks there, so Desktop pulls the rules and recall itself, and its corrections go into the same ledger. Design: [desktop-replica.md](design/desktop-replica.md). This addresses §2 #4 now, at about 250 lines, and is dropped piece by piece as Anthropic ships the equivalent. Sharing between people is a separate design.
+First of all, concurrent sessions: leases on workstream steps, fencing tokens, and a PreToolUse deny on resources another session holds, so that any session can pick up any work without two of them writing the same thing. Both the Desktop adapter and replicas add writers, so this comes before them. Design: [concurrent-sessions.md](design/concurrent-sessions.md), about 720 lines with tests; the local core comes first.
+
+Then Claude Desktop chat and Cowork share the Code store through a local MCP Desktop Extension (`mfl mcp`). There are no hooks there, so Desktop pulls the rules and recall itself, and its corrections go into the same ledger. Design: [desktop-replica.md](design/desktop-replica.md). This addresses §2 #4 now, at about 250 lines, and is dropped piece by piece as Anthropic ships the equivalent. Sharing between people is a separate design.
 
 Then cross-vendor replicas:
 

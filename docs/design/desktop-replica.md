@@ -74,6 +74,7 @@ The extension is a `.mcpb` with a `manifest.json` that runs `~/.local/share/mem-
 |---|---|
 | Desktop never calls `memory_rules` | Global instruction, skill and descriptions. If the call rate stays under 80%, escalate to asking Anthropic for MCP `instructions` support. Don't build workarounds |
 | Two writers allocate the same lesson id | Allocate ids and append blocks only under `index.lock`, the lock the hooks already use |
+| Desktop and Code sessions work on the same task | Leases and step claims from [concurrent-sessions.md](concurrent-sessions.md), exposed as `work_*` MCP tools |
 | A Cowork VM can't reach a local stdio server | Test first. If it can't, Cowork waits for native support. A network listener is out of scope |
 | Private data leaving through export | Export is user-run, prints to stdout, excludes private types by default, and runs the privacy scan |
 | The synced skill doubles up in Code | The skill's first line tells Code sessions to skip it |

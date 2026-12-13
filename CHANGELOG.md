@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Quality suite (`eval/quality/`):** one scorecard for recall, accuracy, learning, scale and parallel sessions on a labeled, invented corpus, replaying recorded `nomic-embed-text` vectors so it needs no Ollama. `thresholds.json` gates each number; `tests/test_quality.py` and `tests/test_e2e.py` run it and the CLI end to end (90 tests), and CI runs both on macOS and Linux for every pull request. Its first run found two defects, tracked as `known` in the thresholds: unrecorded corrections are lost when sessions end together, and SessionStart slows as the store grows.
 - `skills/mem-fusion-dev/`: architect and engineer roles for developing mem-fusion in two sessions, coordinated through a workstream and a worktree per task.
 - **Corrected-Once benchmark (`eval/corrected_once/`):** twelve synthetic cases run through `claude -p` with no memory, native auto memory, and native plus mem-fusion, at two store sizes. First results are in TEST-RESULTS.md: 1/12, 12/12 and 12/12 on a small store; native 5/12 and mem-fusion 8/12 with 400 unrelated memories.
 

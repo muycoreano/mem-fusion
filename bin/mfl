@@ -52,6 +52,7 @@ def main():
     x = ws.add_parser("ls"); x.add_argument("slug", nargs="?")
     x = ws.add_parser("new"); x.add_argument("slug"); x.add_argument("goal"); x.add_argument("steps", nargs="+")
     x.add_argument("--resource", action="append", default=[])
+    x.add_argument("--parallel", action="store_true", help="steps don't depend on each other; sessions can each take one")
     x = ws.add_parser("next"); x.add_argument("slug"); x.add_argument("--note", default="")
     x = ws.add_parser("claim"); x.add_argument("slug"); x.add_argument("step", type=int); x.add_argument("--note", default="")
     x = ws.add_parser("done"); x.add_argument("slug"); x.add_argument("step", type=int); x.add_argument("result")
@@ -141,7 +142,7 @@ def work_cmd(a) -> int:
                 for s in ws.steps:
                     print("   " + "\n   ".join(s.lines()))
         elif a.wcmd == "new":
-            p = work.new(a.slug, a.goal, a.steps, a.resource)
+            p = work.new(a.slug, a.goal, a.steps, a.resource, parallel=a.parallel)
             print(f"created {p}")
         elif a.wcmd in ("next", "claim", "steal"):
             n = None if a.wcmd == "next" else a.step

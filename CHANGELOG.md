@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Board:** SessionStart lists up to five open workstreams, and recall attaches a workstream's board when a prompt matches it.
   - **Tests:** 21 new, including six processes racing for one step (exactly one wins), expiry takeover, and denial through the real hook.
   - **Docs:** the skill gains a "Working alongside other sessions" section, and INSTALL.md the two new hooks and settings.
+  - **`mfl work new --parallel`:** steps that don't depend on each other, so several sessions can each take one.
 - `docs/design/memory-replica.md`: one design (now 1.1) for memory everywhere, for one user, merging three earlier designs:
   - **Concurrent sessions (new):** work becomes a workstream memory with steps. A session claims a step with a lease that its hooks renew and that expires on its own. A fencing token rejects a late write from an expired holder. A claim takes all the resources a step touches or none. A PreToolUse deny stops edits to a resource another session holds, and memory edits are compare-and-swap. New commands: `mfl work ls|next|claim|done|release|block|new|steal`.
   - **The user's other machines (new):** a second machine keeps a local replica and journals its writes to the share folder. The home machine merges them and turns a conflicting edit into a pending item. Claims across machines are advisory.
@@ -45,6 +46,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The bundled skill moved from `skill/` to `skills/mem-fusion/`. Re-point the link: `ln -sfn ~/code/mem-fusion/skills/mem-fusion ~/.claude/skills/mem-fusion`.
 
 ### Fixed
+- **Second review of the 1.1.0 code (`docs/design/memory-replica.md` §0.1), 12 new tests:**
+  - **Lost update:** two sessions changing different steps of one workstream could overwrite each other. Every change now runs under one machine-wide file lock.
+  - **Shared resources:** claiming a second step dropped the session's own overlapping claims, and finishing one step released a resource another still needed. A claim is now keyed by resource and step.
+  - **Text between steps** was deleted on save; it is kept.
+  - **Forged steps:** a result or note with a line break could write a step line; values are forced to one line.
+  - **`steal`** no longer skips a step's `needs`, and it removes every claim the previous holder had under the step.
+  - **SessionEnd** clears the closing session's `claimed:` lines from the workstream memory.
+  - **Guard:** waits 150 ms for a busy database (was 5 s), then allows the call.
+  - **Paths:** `path:<dir>` covers the folder's contents without a trailing slash.
+  - **Files:** a save keeps the file's mode and leaves no temp file on failure.
+  - **Duplicate step numbers** are refused.
+  - **`coord.db`** carries a schema version.
 - `UPGRADE.md` export script:
   - `name` now equals the file name (it swapped `_` for `-`, which made the audit warn on every exported file).
   - A memory with no v0 timestamp gets the oldest date in the export instead of an empty `as_of`. An empty value fell back to the file's mtime and ranked the memory as new.

@@ -23,6 +23,26 @@ The first draft was checked against the code before building. Twelve problems we
 | 11 | Path resources compared raw strings | Paths are resolved (`realpath`) before comparison. MCP write tools are mapped by a small built-in table plus config (§5.5) |
 | 12 | The draft was too big to ship in one release | Four steps, each released alone: 1.1.0 local core, 1.1.1 Desktop, 1.1.2 guests, 1.1.3 peers (§10) |
 
+### 0.1 Second review, of the 1.1.0 code (2026-12-13)
+
+| # | Defect in the first build | Fix |
+|---|---|---|
+| 1 | Two sessions changing different steps of one workstream could lose an update: the compare-and-swap read and the file replace were not one atomic step. A lost `done` would reopen finished work | Every change (read, lease, write) runs under one machine-wide file lock (`coord.lock`). Compare-and-swap stays, to catch edits made outside `mfl` |
+| 2 | Claiming a second step dropped the session's own overlapping leases, and a resource shared by two steps was released when either finished | A lease is keyed by resource and step. A session can hold one resource for several steps, and it stays held until the last is done |
+| 3 | Saving a workstream deleted any text between its steps | Lines under or between steps are kept as written |
+| 4 | A result or note with a line break could write a forged step line (`- [x] 3. …`) | Values written under a step are forced to one line |
+| 5 | `new` chained every step to the one before, so a second session never found a step it could take | `mfl work new --parallel` makes independent steps; the default stays ordered |
+| 6 | `steal` also skipped a step's `needs` | It only takes the claim; `needs` always hold |
+| 7 | After a steal, the previous holder kept leases on resources the step no longer listed, and its heartbeat renewed them | A grant removes every lease another session holds under that step |
+| 8 | A closed session left its `claimed:` line in the memory, which recall would show as a live claim | SessionEnd clears the session's `claimed:` lines |
+| 9 | The guard waited up to 5 s for a busy database, the same as the hook's timeout | It waits 150 ms, then allows the call |
+| 10 | `path:<dir>` without a trailing slash covered nothing inside the folder | An existing directory always covers its contents |
+| 11 | Saving changed the file's mode to 0600 and could leave a temp file behind | The mode is kept and the temp file removed on failure |
+| 12 | Two steps with the same number were accepted, and the first silently won | Refused with a message; other workstreams still list |
+| 13 | A schema change would have left old tables in place | `coord.db` carries a schema version; leases are dropped on change and fencing tokens kept |
+
+Known and left: on a case-insensitive disk, two spellings of a path that differ only in case are not matched.
+
 ## 1. Goal
 
 **One user can work anywhere, all the time, in as many sessions as they like, and memory follows them without collisions.** The test is the north-star metric extended across places and time: a correction given in any session, on any surface, is never needed again in any other, and no two sessions write the same thing at once.
@@ -167,7 +187,7 @@ open ──claim──▶ claimed(holder, token, expires) ──done(token)─�
 | `mfl work done <slug> <step> "<result>"` | Accepted only if this session still holds the current grant (the token check, done internally). Marks the step done, releases the lease and reindexes |
 | `mfl work release <slug> <step> ["<note>"]` | Gives the step back. The note becomes its handoff text |
 | `mfl work block <slug> <step> "<reason>"` | Parks it, for example on a question for the user |
-| `mfl work new <slug> "<goal>" "<step>" ...` | Creates the workstream; a handoff becomes one |
+| `mfl work new <slug> "<goal>" "<step>" ... [--parallel]` | Creates the workstream; a handoff becomes one. Steps are ordered unless `--parallel` |
 | `mfl work steal <slug> <step> "<reason>"` | Takes a live lease on the user's say-so. The old holder's `done` then fails |
 
 The holder is the calling session: `mfl work` reads `CLAUDE_CODE_SESSION_ID`, which equals the hooks' `session_id`. Outside Claude Code it needs `--session`.

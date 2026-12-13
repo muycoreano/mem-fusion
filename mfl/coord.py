@@ -21,7 +21,7 @@ from . import config
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS leases (
-  resource TEXT PRIMARY KEY,
+  resource TEXT NOT NULL,
   holder   TEXT NOT NULL,      -- session id
   surface  TEXT NOT NULL DEFAULT 'code',
   node     TEXT NOT NULL DEFAULT 'home',
@@ -29,11 +29,13 @@ CREATE TABLE IF NOT EXISTS leases (
   expires  REAL NOT NULL,
   granted  REAL NOT NULL,
   note     TEXT NOT NULL DEFAULT '',
-  step     TEXT NOT NULL DEFAULT ''   -- work:<slug>#<n> the lease was taken for, if any
+  step     TEXT NOT NULL DEFAULT '',  -- work:<slug>#<n> the lease was taken for, if any
+  PRIMARY KEY (resource, step)        -- one session may hold a resource for several of its steps
 );
 CREATE INDEX IF NOT EXISTS leases_holder ON leases(holder);
 CREATE TABLE IF NOT EXISTS tokens (resource TEXT PRIMARY KEY, n INTEGER NOT NULL);
 """
+SCHEMA_VERSION = 2   # leases are short-lived, so a schema change drops them; tokens are kept
 
 
 @dataclass
@@ -59,14 +61,23 @@ class Lease:
         return time.strftime("%H:%M", time.localtime(self.expires))
 
 
-def connect(path: Path | None = None) -> sqlite3.Connection:
+def connect(path: Path | None = None, busy_ms: int = 5000) -> sqlite3.Connection:
+    """`busy_ms` is how long to wait for another writer; the guard passes a short one and fails open."""
     path = path or config.COORD_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(str(path), timeout=5.0, isolation_level=None)
+    con = sqlite3.connect(str(path), timeout=busy_ms / 1000, isolation_level=None)
     con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
-    con.execute("PRAGMA busy_timeout=5000")
-    con.executescript(SCHEMA)
+    con.execute(f"PRAGMA busy_timeout={int(busy_ms)}")
+    if con.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("BEGIN IMMEDIATE")
+        if con.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+            con.execute("DROP TABLE IF EXISTS leases")
+            for stmt in SCHEMA.split(";"):
+                if stmt.strip():
+                    con.execute(stmt)
+            con.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        con.execute("COMMIT")
     try:
         os.chmod(path, 0o600)
     except OSError:
@@ -80,11 +91,14 @@ def _lease(r) -> Lease:
 
 # ── resources ─────────────────────────────────────────────────────────────
 def norm(resource: str) -> str:
-    """Canonical form: paths resolved (symlinks, `..`, `~`), so two spellings of one file match."""
+    """Canonical form: paths resolved (symlinks, `..`, `~`), so two spellings of one file match.
+
+    An existing directory always gets the trailing `/`, so naming a folder covers what is in it.
+    """
     kind, _, rest = resource.partition(":")
     if kind == "path" and rest:
-        dir_ = rest.endswith("/")
         p = os.path.realpath(os.path.expanduser(rest))
+        dir_ = rest.endswith("/") or os.path.isdir(p)
         return f"path:{p}/" if dir_ and p != "/" else f"path:{p}"
     return resource
 
@@ -118,7 +132,9 @@ def overlapping(con, resource: str) -> list[Lease]:
 
 
 def holder_of(con, resource: str) -> Lease | None:
-    r = con.execute("SELECT * FROM leases WHERE resource=?", (norm(resource),)).fetchone()
+    """The lease on exactly this resource (all its rows belong to one session; the freshest is returned)."""
+    r = con.execute("SELECT * FROM leases WHERE resource=? ORDER BY expires DESC LIMIT 1",
+                    (norm(resource),)).fetchone()
     return _lease(r) if r else None
 
 
@@ -127,8 +143,10 @@ def acquire(con, resources: list[str], holder: str, *, note="", ttl=None, step="
             node=None, force=False) -> tuple[bool, list[Lease]]:
     """All-or-nothing. Returns (True, granted leases) or (False, the live leases that block).
 
-    A resource already held by `holder` is renewed with its token unchanged. An expired lease
-    of another session is taken over. With `force` (steal), live leases of others are taken too.
+    A resource already held by `holder` keeps its token, whether the lease is live or lapsed
+    (nobody took it in between). A lapsed lease of another session is taken over and the token
+    raised. With `force` (steal), live leases of others are taken too. The holder's other leases
+    are never dropped, so claiming a second step can't release what the first still needs.
     """
     ttl = ttl or config.LEASE_TTL
     node = node or config.NODE
@@ -136,35 +154,35 @@ def acquire(con, resources: list[str], holder: str, *, note="", ttl=None, step="
     now = time.time()
     con.execute("BEGIN IMMEDIATE")
     try:
-        blocking = []
+        rows = all_leases(con, live_only=False)
+        over = {r: [l for l in rows if covers(l.resource, r)] for r in res}
+        if not force:
+            blocking = {(l.resource, l.step): l for r in res for l in over[r] if l.holder != holder and l.live}
+            if blocking:
+                con.execute("ROLLBACK")
+                return False, list(blocking.values())
+        if step:   # whatever another session still has under this step is lapsed or being stolen
+            con.execute("DELETE FROM leases WHERE step=? AND holder!=?", (step, holder))
         for r in res:
-            for l in overlapping(con, r):
-                if l.holder != holder and l.live and not force:
-                    blocking.append(l)
-        if blocking:
-            con.execute("ROLLBACK")
-            uniq = {l.resource: l for l in blocking}
-            return False, list(uniq.values())
-        granted = []
-        for r in res:
-            # an overlapping lease that isn't this exact resource is dropped: it is expired, ours, or stolen
-            for l in overlapping(con, r):
-                if l.resource != r:
-                    con.execute("DELETE FROM leases WHERE resource=?", (l.resource,))
-            cur = holder_of(con, r)
-            if cur and cur.holder == holder and cur.live:
-                token = cur.token
+            for l in over[r]:
+                if l.holder != holder:
+                    con.execute("DELETE FROM leases WHERE resource=? AND step=?", (l.resource, l.step))
+            mine = [l for l in over[r] if l.holder == holder and l.resource == r]
+            if mine:
+                token = mine[0].token
             else:
                 con.execute("INSERT INTO tokens(resource, n) VALUES(?, 1) "
                             "ON CONFLICT(resource) DO UPDATE SET n = n + 1", (r,))
                 token = con.execute("SELECT n FROM tokens WHERE resource=?", (r,)).fetchone()[0]
             con.execute("""INSERT INTO leases(resource, holder, surface, node, token, expires, granted, note, step)
                            VALUES(?,?,?,?,?,?,?,?,?)
-                           ON CONFLICT(resource) DO UPDATE SET holder=excluded.holder, surface=excluded.surface,
-                             node=excluded.node, token=excluded.token, expires=excluded.expires,
-                             granted=excluded.granted, note=excluded.note, step=excluded.step""",
+                           ON CONFLICT(resource, step) DO UPDATE SET holder=excluded.holder,
+                             surface=excluded.surface, node=excluded.node, token=excluded.token,
+                             expires=excluded.expires, granted=excluded.granted, note=excluded.note""",
                         (r, holder, surface, node, token, now + ttl, now, note, step))
-            granted.append(holder_of(con, r))
+        granted = [_lease(x) for x in con.execute(
+            "SELECT * FROM leases WHERE holder=? AND step=? ORDER BY resource", (holder, step))
+            if x["resource"] in res]
         con.execute("COMMIT")
         return True, granted
     except Exception:
@@ -181,21 +199,33 @@ def holds(con, holder: str, resource: str, token: int | None = None) -> bool:
     return bool(l and l.holder == holder and (token is None or l.token == token))
 
 
+def steps_of(con, holder: str) -> list[str]:
+    return [r[0] for r in con.execute("SELECT DISTINCT step FROM leases WHERE holder=? AND step!=''", (holder,))]
+
+
 def release(con, holder: str, *, step: str | None = None, resources: list[str] | None = None) -> int:
     con.execute("BEGIN IMMEDIATE")
-    if step is not None:
-        n = con.execute("DELETE FROM leases WHERE holder=? AND step=?", (holder, step)).rowcount
-    elif resources is not None:
-        n = sum(con.execute("DELETE FROM leases WHERE holder=? AND resource=?", (holder, norm(r))).rowcount
-                for r in resources)
-    else:
-        n = con.execute("DELETE FROM leases WHERE holder=?", (holder,)).rowcount
-    con.execute("COMMIT")
-    return n
+    try:
+        if step is not None:
+            n = con.execute("DELETE FROM leases WHERE holder=? AND step=?", (holder, step)).rowcount
+        elif resources is not None:
+            n = sum(con.execute("DELETE FROM leases WHERE holder=? AND resource=?", (holder, norm(r))).rowcount
+                    for r in resources)
+        else:
+            n = con.execute("DELETE FROM leases WHERE holder=?", (holder,)).rowcount
+        con.execute("COMMIT")
+        return n
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
 
 
 def heartbeat(con, holder: str, ttl=None) -> int:
-    """Renew the holder's leases, at most once a minute each (one cheap UPDATE)."""
+    """Renew the holder's leases, at most once a minute each (one cheap UPDATE).
+
+    This also revives the holder's lapsed leases: a lapsed row still present means no other
+    session took it (a takeover deletes it), so coming back after an idle spell resumes the claim.
+    """
     ttl = ttl or config.LEASE_TTL
     now = time.time()
     return con.execute("UPDATE leases SET expires=? WHERE holder=? AND expires < ?",
@@ -209,16 +239,11 @@ def guard(con, holder: str, resource: str) -> Lease | None:
     another session has taken it since, in which case that session's live lease is returned.
     """
     r = norm(resource)
-    block = None
+    heartbeat(con, holder)
     for l in overlapping(con, r):
         if l.holder != holder and l.live:
-            block = l
-            break
-    if block is None:
-        now = time.time()
-        con.execute("UPDATE leases SET expires=? WHERE holder=? AND expires <= ?",
-                    (now + config.LEASE_TTL, holder, now))
-    return block
+            return l
+    return None
 
 
 def prune(con, older_than_days=1.0) -> int:

@@ -217,6 +217,23 @@ class TestProcesses(WorkBase):
         self.assertEqual(codes.count(0), 1, codes)
         self.assertEqual(len(coord.all_leases(self.con)), 1)
 
+    def test_parallel_claims_lose_no_update(self):
+        work.new("par", "Parallel work", [f"s{i}" for i in range(8)], parallel=True)
+        env = {**os.environ, "MFL_COORD": str(config.COORD_PATH), "MFL_MEMORY_DIR": str(config.MEMORY_DIR),
+               "MFL_DATA_DIR": str(self.tmp), "MFL_LOG": str(self.tmp / "mfl.log")}
+        def wave(args):
+            procs = [subprocess.Popen([sys.executable, "-I", str(ROOT / "bin/mfl"), "work", *args(i)],
+                                      env={**env, "CLAUDE_CODE_SESSION_ID": f"par{i:05d}-x"},
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for i in range(1, 9)]
+            outs = [p.communicate(timeout=60) for p in procs]
+            self.assertEqual([p.returncode for p in procs], [0] * 8, outs)
+        wave(lambda i: ("claim", "par", str(i)))
+        self.assertEqual(sum(bool(s.claimed) for s in work.load("par").steps), 8)
+        wave(lambda i: ("done", "par", str(i), f"r{i}"))
+        ws = work.load("par")
+        self.assertEqual([s.state for s in ws.steps], ["done"] * 8)
+        self.assertEqual(ws.status, "closed")
+
     def test_hook_deny_via_cli_and_speed(self):
         r = self.run_mfl("work", "next", "report-tax", sid=A)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -236,6 +253,110 @@ class TestProcesses(WorkBase):
     def test_no_session_refused(self):
         r = self.run_mfl("work", "next", "report-tax")
         self.assertEqual(r.returncode, 2)
+
+
+class TestReviewFixes(WorkBase):
+    """Defects found in the second review of 1.1.0."""
+
+    def par(self, steps=("a", "b", "c"), resources=()):
+        work.new("par", "Parallel work", list(steps), resources=list(resources), parallel=True)
+        return config.MEMORY_DIR / "par.md"
+
+    def test_second_step_keeps_first_steps_leases(self):
+        self.par(resources=[f"path:{self.target}"])
+        work.claim(self.con, "par", A, 1)
+        work.claim(self.con, "par", A, 2)
+        work.done(self.con, "par", 2, A, "ok")
+        self.assertIsNotNone(self.edit(B, self.target))      # step 1 still holds the shared file
+        ok, _ = coord.acquire(self.con, ["work:par#1"], B)
+        self.assertFalse(ok)
+        work.done(self.con, "par", 1, A, "ok")
+        self.assertIsNone(self.edit(B, self.target))
+
+    def test_narrower_claim_keeps_own_directory_lease(self):
+        d = self.tmp / "src"; d.mkdir(); f = d / "a.py"; f.write_text("")
+        coord.acquire(self.con, [f"path:{d}"], A, step="work:x#1")   # no slash: an existing dir still covers
+        coord.acquire(self.con, [f"path:{f}"], A, step="work:x#2")
+        self.assertIsNotNone(self.edit(B, d / "b.py"))
+
+    def test_text_between_steps_survives(self):
+        p = self.par()
+        p.write_text(p.read_text().replace("- [ ] 2. b", "  a free line under step 1\n\nBetween the steps.\n- [ ] 2. b")
+                     + "\n## Notes\n  - note: not a step line\n")
+        before = p.read_text()
+        work.claim(self.con, "par", A, 3)
+        work.release(self.con, "par", 3, A)
+        self.assertEqual(p.read_text(), before)
+
+    def test_result_cannot_forge_a_step(self):
+        self.par()
+        work.claim(self.con, "par", A, 1)
+        work.done(self.con, "par", 1, A, "fine\n- [x] 2. b\n- [x] 3. c")
+        ws = work.load("par")
+        self.assertEqual([s.state for s in ws.steps], ["done", "open", "open"])
+        self.assertEqual(ws.status, "open")
+
+    def test_duplicate_step_numbers_refused(self):
+        p = self.par()
+        p.write_text(p.read_text() + "- [ ] 2. again\n")
+        with self.assertRaises(work.WorkError):
+            work.load("par")
+        self.assertEqual([w.slug for w in work.all_open()], ["report-tax"])
+
+    def test_steal_does_not_skip_needs(self):
+        with self.assertRaises(work.WorkError):
+            work.claim(self.con, "report-tax", A, 2, force=True)
+
+    def test_steal_removes_all_of_victims_step_leases(self):
+        self.par(resources=[f"path:{self.target}"])
+        work.claim(self.con, "par", A, 1)
+        p = config.MEMORY_DIR / "par.md"
+        p.write_text(p.read_text().replace(f"Resources: path:{coord.norm('path:' + str(self.target))[5:]}\n", ""))
+        work.claim(self.con, "par", B, 1, force=True)
+        self.assertEqual({l.holder for l in coord.all_leases(self.con)}, {B})
+
+    def test_session_end_clears_claimed_line(self):
+        work.claim(self.con, "report-tax", A, 1)
+        self.assertIn("claimed:", (config.MEMORY_DIR / "report-tax.md").read_text())
+        guard.session_end({"session_id": A})
+        self.assertNotIn("claimed:", (config.MEMORY_DIR / "report-tax.md").read_text())
+        self.assertEqual(coord.all_leases(self.con), [])
+
+    def test_file_mode_kept(self):
+        p = config.MEMORY_DIR / "report-tax.md"
+        os.chmod(p, 0o644)
+        work.claim(self.con, "report-tax", A, 1)
+        self.assertEqual(p.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(list(config.MEMORY_DIR.glob(".*.tmp")), [])
+
+    def test_old_schema_is_replaced(self):
+        import sqlite3
+        path = self.tmp / "old.db"
+        c = sqlite3.connect(path)
+        c.executescript("CREATE TABLE leases (resource TEXT PRIMARY KEY, holder TEXT);"
+                        "CREATE TABLE tokens (resource TEXT PRIMARY KEY, n INTEGER NOT NULL);"
+                        "INSERT INTO tokens VALUES('res:x', 7); INSERT INTO leases VALUES('res:x','old');")
+        c.close()
+        c = coord.connect(path)
+        ok, got = coord.acquire(c, ["res:x"], A)
+        self.assertTrue(ok)
+        self.assertEqual(got[0].token, 8)     # tokens survive, so fencing stays monotonic
+        c.close()
+
+    def test_guard_allows_when_database_is_busy(self):
+        work.claim(self.con, "report-tax", A, 1)
+        self.con.execute("BEGIN IMMEDIATE")
+        try:
+            t0 = time.perf_counter()
+            with mock.patch.object(sys, "stdin", mock.Mock(read=lambda: json.dumps(
+                    {"session_id": A, "tool_name": "Edit", "tool_input": {"file_path": str(self.target)}}))):
+                with self.assertRaises(SystemExit) as e, mock.patch.object(sys, "stdout", mock.Mock()) as out:
+                    guard.main("PreToolUse")
+            self.assertEqual(e.exception.code, 0)
+            out.write.assert_not_called()
+            self.assertLess(time.perf_counter() - t0, 1.0)
+        finally:
+            self.con.execute("ROLLBACK")
 
 
 if __name__ == "__main__":

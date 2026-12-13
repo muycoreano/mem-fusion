@@ -90,7 +90,7 @@ After editing the ledger, run the audit so a malformed block is caught before it
 
 Several sessions can run at once on the same store. Work that spans sessions is a **workstream**: a `project` memory with `work: open` and a `## Steps` checklist. `mfl` below is `bin/mfl` in the mem-fusion checkout.
 
-- **When to make one:** only when work will outlive this session: the user asks for a handoff, you pause with steps left, or the user says to. Don't make one for a task this session will finish. `mfl work new <name> "<goal>" "<step 1>" "<step 2>" ... [--resource path:<file>]`. Add `- touches: <resource>` under a step for what it writes (`path:<file>`, `artifact:<id>`).
+- **When to make one:** only when work will outlive this session: the user asks for a handoff, you pause with steps left, or the user says to. Don't make one for a task this session will finish. `mfl work new <name> "<goal>" "<step 1>" "<step 2>" ... [--resource path:<file>]`. Steps run in order by default; add `--parallel` when they don't depend on each other, so that two sessions can each take one. Add `- touches: <resource>` under a step for what it writes (`path:<file>`, `artifact:<id>`).
 - **Before working on a step, claim it:** `mfl work next <name>`, or `mfl work claim <name> <n>`. The claim covers the step and everything it touches. It is renewed while you work and lapses after 20 idle minutes.
 - **Finish it:** `mfl work done <name> <n> "<one-line result>"`. The result is what the next session reads first, so make it the outcome and its check.
 - **Stopping early:** `mfl work release <name> <n> "<handoff note>"`, or `mfl work block <name> <n> "<question>"` when it waits on the user.

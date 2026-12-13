@@ -20,9 +20,13 @@
       - touches: artifact:abc#files/index.html
       - claimed: 2026-12-13 14:02 by 3c1d9e2a@home
 
-Only this module edits the step lines, and only inside a coord transaction, so two
-sessions can't interleave. Files are replaced atomically and only if unchanged since read.
+Only this module edits the step lines. Every change (read the file, change the lease,
+write the file) runs under one machine-wide file lock, so two sessions can't interleave and
+lose each other's update. Files are replaced atomically, and only if unchanged since they
+were read, which catches an edit made outside this module. Text between steps is kept.
 """
+import contextlib
+import fcntl
 import os
 import re
 import tempfile
@@ -55,6 +59,7 @@ class Step:
     claimed: str = ""
     blocked: str = ""
     note: str = ""
+    extra: list[str] = field(default_factory=list)   # other lines under the step, kept as written
 
     def lines(self) -> list[str]:
         out = [f"- [{MARK[self.state]}] {self.n}. {self.do}"]
@@ -65,7 +70,7 @@ class Step:
         for k in ("claimed", "blocked", "note", "done"):
             if getattr(self, k):
                 out.append(f"  - {k}: {getattr(self, k)}")
-        return out
+        return out + self.extra
 
 
 @dataclass
@@ -124,12 +129,15 @@ def parse(path: Path) -> Workstream | None:
     if status not in ("open", "closed"):
         return None
     lines = text.rstrip("\n").split("\n")
-    resources, steps, head, tail, cur = [], [], [], [], None
+    resources, steps, cur = [], [], None
     first = last = None
+    extra: list[tuple[int, Step, str]] = []
     for i, ln in enumerate(lines):
         m = STEP_RE.match(ln)
         if m:
             cur = Step(n=int(m.group(2)), do=m.group(3), state=STATE[m.group(1)])
+            if any(s.n == cur.n for s in steps):
+                raise WorkError(f"{path.name} has two steps numbered {cur.n}; renumber one")
             steps.append(cur)
             first = i if first is None else first
             last = i
@@ -146,13 +154,18 @@ def parse(path: Path) -> Workstream | None:
             last = i
             continue
         if steps:
-            cur = None
-        if ln.startswith("Resources:"):
+            if ln.strip() and not ln[0].isspace():
+                cur = None                # unindented text ends the step's own lines
+            extra.append((i, steps[-1], ln))
+        if ln.startswith("Resources:") and not steps:
             resources = _split(ln.partition(":")[2])
     if first is None:
         head, tail = lines, []
     else:
         head, tail = lines[:first], lines[last + 1:]
+        for i, st, ln in extra:           # lines between steps stay with the step above them
+            if i < last:
+                st.extra.append(ln)
     return Workstream(slug=path.stem, path=path, status=status, description=fm.get("description", ""),
                       resources=resources, steps=steps, text=text, head=head, tail=tail)
 
@@ -178,11 +191,37 @@ def all_open() -> list[Workstream]:
             continue
         if not re.search(r"(?m)^work: open\s*$", headtxt):
             continue
-        ws = parse(p)
+        try:
+            ws = parse(p)
+        except WorkError:
+            continue                      # a malformed workstream shows up in `mfl work ls <name>`
         if ws and ws.status == "open":
             out.append(ws)
-    out.sort(key=lambda w: w.path.stat().st_mtime, reverse=True)
+    def mtime(w):
+        try:
+            return w.path.stat().st_mtime
+        except OSError:
+            return 0.0
+    out.sort(key=mtime, reverse=True)
     return out
+
+
+@contextlib.contextmanager
+def _locked():
+    """One writer at a time across processes, for read-change-write of a workstream and its leases."""
+    lock = config.COORD_PATH.with_suffix(".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)   # closing drops the lock
+
+
+def _one(v: str) -> str:
+    """One line: a value written under a step can't start a new line (and so can't forge a step)."""
+    return " ".join(str(v).split())
 
 
 def _write(ws: Workstream, text: str) -> None:
@@ -194,9 +233,16 @@ def _write(ws: Workstream, text: str) -> None:
     if now is None or content_hash(now) != content_hash(ws.text):
         raise WorkError(f"{ws.path.name} changed since it was read; run the command again")
     fd, tmp = tempfile.mkstemp(dir=ws.path.parent, prefix=f".{ws.slug}.", suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, ws.path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(tmp, ws.path.stat().st_mode & 0o777)   # mkstemp makes 0600; keep the file's own mode
+        os.replace(tmp, ws.path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+    ws.text = text
 
 
 def _stamp() -> str:
@@ -208,12 +254,19 @@ def _who(sid: str) -> str:
 
 
 # ── commands ──────────────────────────────────────────────────────────────
-def new(slug: str, goal: str, steps: list[str], resources: list[str] = ()) -> Path:
-    """Create a workstream. Exclusive create: an existing memory of that name is never overwritten."""
+def new(slug: str, goal: str, steps: list[str], resources: list[str] = (), *, parallel=False) -> Path:
+    """Create a workstream. Exclusive create: an existing memory of that name is never overwritten.
+
+    Steps run in order (each needs the one before) unless `parallel`, where none depends on
+    another and several sessions can each take one at once.
+    """
     p = path_for(slug)
     p.parent.mkdir(parents=True, exist_ok=True)
     if not steps:
         raise WorkError("a workstream needs at least one step")
+    steps = [_one(x) for x in steps]
+    if not all(steps) or not goal.strip():
+        raise WorkError("the goal and every step need some text")
     desc = goal.strip().splitlines()[0][:150]
     lines = ["---", f"name: {slug}", f"description: {desc}", "metadata:", "  type: project",
              f"  as_of: {time.strftime('%Y-%m-%d')}", "work: open", "---", f"Goal: {goal.strip()}"]
@@ -221,8 +274,8 @@ def new(slug: str, goal: str, steps: list[str], resources: list[str] = ()) -> Pa
         lines.append(f"Resources: {', '.join(coord.norm(r) for r in resources)}")
     lines += ["", "## Steps"]
     for i, s in enumerate(steps, 1):
-        lines.append(f"- [ ] {i}. {s.strip()}")
-        if i > 1:
+        lines.append(f"- [ ] {i}. {s}")
+        if i > 1 and not parallel:
             lines.append(f"  - needs: {i - 1}")
     try:
         fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
@@ -234,62 +287,93 @@ def new(slug: str, goal: str, steps: list[str], resources: list[str] = ()) -> Pa
 
 
 def claim(con, slug: str, sid: str, n: int | None = None, *, note="", force=False, surface="code"):
-    """Claim step `n` (or the next open one) with all its resources. Returns (step, leases)."""
-    ws = load(slug)
-    if ws.status != "open":
-        raise WorkError(f"{slug} is closed")
-    s = ws.step(n) if n is not None else ws.next_open()
-    if s is None:
-        states = ", ".join(f"{x.n}:{x.state}" for x in ws.steps)
-        raise WorkError(f"{slug}: no step is ready ({states})")
-    if s.state == "done":
-        raise WorkError(f"{slug} step {s.n} is already done: {s.done}")
-    missing = [x for x in s.needs if ws.step(x).state != "done"]
-    if missing and not force:
-        raise WorkError(f"{slug} step {s.n} needs step(s) {', '.join(map(str, missing))} done first")
-    ok, leases = coord.acquire(con, ws.resources_for(s), sid, note=note or s.do[:80],
-                               step=f"work:{slug}#{s.n}", force=force, surface=surface)
-    if not ok:
-        raise WorkError(blocked_text(leases))
-    if s.state == "blocked":
-        s.state, s.blocked = "open", ""
-    s.claimed = f"{_stamp()} by {_who(sid)}"
-    try:
-        _write(ws, ws.render())
-    except Exception:
-        coord.release(con, sid, step=f"work:{slug}#{s.n}")   # all-or-nothing: no lease without the file
-        raise
-    return s, leases
+    """Claim step `n` (or the next open one) with all its resources. Returns (step, leases).
+
+    `force` takes the step from a session that holds it; it never skips a step's `needs`.
+    """
+    with _locked():
+        ws = load(slug)
+        if ws.status != "open":
+            raise WorkError(f"{slug} is closed")
+        s = ws.step(n) if n is not None else ws.next_open()
+        if s is None:
+            states = ", ".join(f"{x.n}:{x.state}" for x in ws.steps)
+            raise WorkError(f"{slug}: no step is ready ({states})")
+        if s.state == "done":
+            raise WorkError(f"{slug} step {s.n} is already done: {s.done}")
+        missing = [x for x in s.needs if ws.step(x).state != "done"]
+        if missing:
+            raise WorkError(f"{slug} step {s.n} needs step(s) {', '.join(map(str, missing))} done first")
+        tag = f"work:{slug}#{s.n}"
+        had = coord.holds(con, sid, tag)
+        ok, leases = coord.acquire(con, ws.resources_for(s), sid, note=_one(note) or s.do[:80],
+                                   step=tag, force=force, surface=surface)
+        if not ok:
+            raise WorkError(blocked_text(leases))
+        if s.state == "blocked":
+            s.state, s.blocked = "open", ""
+        s.claimed = f"{_stamp()} by {_who(sid)}"
+        try:
+            _write(ws, ws.render())
+        except Exception:
+            if not had:   # all-or-nothing: no new lease without the file; a claim already held stays
+                coord.release(con, sid, step=tag)
+            raise
+        return s, leases
 
 
 def done(con, slug: str, n: int, sid: str, result: str, token: int | None = None) -> Step:
-    ws = load(slug)
-    s = ws.step(n)
-    if not coord.holds(con, sid, f"work:{slug}#{n}", token):
-        cur = coord.holder_of(con, f"work:{slug}#{n}")
-        who = f"; it is now held by {cur.who()}" if cur and cur.holder != sid else "; claim it first"
-        raise WorkError(f"this session does not hold {slug} step {n}{who}")
-    s.state, s.claimed, s.blocked = "done", "", ""
-    s.done = f"{time.strftime('%Y-%m-%d')} by {_who(sid)}: {result.strip()}"
-    _write(ws, ws.render())
-    coord.release(con, sid, step=f"work:{slug}#{n}")
-    return s
+    with _locked():
+        ws = load(slug)
+        s = ws.step(n)
+        tag = f"work:{slug}#{n}"
+        if not coord.holds(con, sid, tag, token):
+            cur = coord.holder_of(con, tag)
+            who = f"; it is now held by {cur.who()}" if cur and cur.holder != sid else "; claim it first"
+            raise WorkError(f"this session does not hold {slug} step {n}{who}")
+        s.state, s.claimed, s.blocked = "done", "", ""
+        s.done = f"{time.strftime('%Y-%m-%d')} by {_who(sid)}: {_one(result)}"
+        _write(ws, ws.render())
+        coord.release(con, sid, step=tag)
+        return s
 
 
 def release(con, slug: str, n: int, sid: str, note: str = "", *, block=False) -> Step:
-    ws = load(slug)
-    s = ws.step(n)
-    cur = coord.holder_of(con, f"work:{slug}#{n}")
-    if cur and cur.holder != sid and cur.live:
-        raise WorkError(f"{slug} step {n} is held by {cur.who()}, not this session")
-    s.claimed = ""
-    if block:
-        s.state, s.blocked = "blocked", note.strip() or "blocked"
-    elif note.strip():
-        s.note = f"{time.strftime('%Y-%m-%d')} {_who(sid)}: {note.strip()}"
-    _write(ws, ws.render())
-    coord.release(con, sid, step=f"work:{slug}#{n}")
-    return s
+    with _locked():
+        ws = load(slug)
+        s = ws.step(n)
+        tag = f"work:{slug}#{n}"
+        cur = coord.holder_of(con, tag)
+        if cur and cur.holder != sid and cur.live:
+            raise WorkError(f"{slug} step {n} is held by {cur.who()}, not this session")
+        if s.state == "done":
+            raise WorkError(f"{slug} step {n} is already done")
+        s.claimed = ""
+        if block:
+            s.state, s.blocked = "blocked", _one(note) or "blocked"
+        elif note.strip():
+            s.note = f"{time.strftime('%Y-%m-%d')} {_who(sid)}: {_one(note)}"
+        _write(ws, ws.render())
+        coord.release(con, sid, step=tag)
+        return s
+
+
+def unclaim_all(con, sid: str) -> int:
+    """Session end: clear this session's `claimed:` lines, so no memory says a gone session holds a step."""
+    n = 0
+    for tag in coord.steps_of(con, sid):
+        slug, _, num = tag.removeprefix("work:").partition("#")
+        try:
+            with _locked():
+                ws = load(slug)
+                s = ws.step(int(num))
+                if s.claimed.endswith(f"by {_who(sid)}"):
+                    s.claimed = ""
+                    _write(ws, ws.render())
+                    n += 1
+        except (WorkError, ValueError, OSError):
+            continue
+    return n
 
 
 def blocked_text(leases) -> str:

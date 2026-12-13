@@ -64,6 +64,7 @@ ROLE = os.environ.get("MFL_ROLE", "claude")   # stored in origin_node: who wrote
 COORD_PATH      = _p("MFL_COORD", DATA_DIR / "coord.db")
 LEASE_TTL       = float(os.environ.get("MFL_LEASE_TTL", str(20 * 60)))   # seconds; renewed by the PreToolUse heartbeat
 HEARTBEAT_EVERY = 60.0          # renew a lease at most this often
+GUARD_BUSY_MS   = 150           # the guard waits this long for a writer, then allows the call
 NODE            = os.environ.get("MFL_NODE", "home")   # this machine's name in claims and peer ledgers
 BOARD_MAX       = 5             # workstreams shown at SessionStart
 # MCP write tools the guard maps to a resource: "<server>__<tool>" or "<tool>" -> (id parameter, doc parameter).

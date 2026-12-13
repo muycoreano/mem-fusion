@@ -54,7 +54,7 @@ def pre_tool_use(evt: dict) -> dict | None:
     sid = evt.get("session_id") or ""
     if not sid or not config.COORD_PATH.exists():
         return None
-    con = coord.connect()
+    con = coord.connect(busy_ms=config.GUARD_BUSY_MS)   # a busy database raises, and main() then allows
     try:
         if not coord.any_leases(con):
             return None
@@ -68,8 +68,9 @@ def pre_tool_use(evt: dict) -> dict | None:
         step = f" for {block.step.replace('work:', '').replace('#', ' step ')}" if block.step else ""
         reason = (f"mem-fusion: {res.split(':', 1)[1]} is claimed by another {block.who()}{step} until "
                   f"{block.until()}" + (f" ('{block.note}')" if block.note else "") +
-                  ". Don't write it. Tell the user, pick other work (`mfl work ls`), or, only if the user "
-                  "says so, take it over with `mfl work steal <workstream> <step> \"<reason>\"`.")
+                  ". Don't write it, by this tool or any other. Tell the user and pick other work "
+                  "(`mfl work ls`)" + (", or, only if the user says so, take it over with "
+                                       "`mfl work steal <workstream> <step> \"<reason>\"`." if block.step else "."))
         _log().info("guard deny sid=%s tool=%s res=%s holder=%s", sid[:8], evt.get("tool_name"), res, block.holder[:8])
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                        "permissionDecisionReason": reason},
@@ -84,6 +85,11 @@ def session_end(evt: dict) -> dict | None:
         return None
     con = coord.connect()
     try:
+        try:
+            from . import work   # not needed on the PreToolUse path, so imported here
+            work.unclaim_all(con, sid)
+        except Exception:
+            _log().exception("session_end unclaim failed")
         n = coord.release(con, sid)
         coord.prune(con)
         if n:

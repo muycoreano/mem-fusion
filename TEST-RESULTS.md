@@ -61,13 +61,13 @@ The numbers need no Ollama: `eval/quality/vectors.bin` holds the vectors `nomic-
 | Parallel | 12 sessions claim one step: winners | 1 | exactly 1 |
 | | 12 sessions each claim and finish their own step: lost updates | 0 | 0 |
 | | Index runs and hooks from 12 processes while files change: crashes, bad rows, hook errors | 0 / 0 / 0 | 0 |
-| | 12 sessions end together, each with an unrecorded correction: lost | 0 to 4 | **known defect** |
+| | 12 sessions end together, each with an unrecorded correction: lost | 0 | 0 |
 | | Write guard with 20 leases held: wrong answers, p95 | 0, 0.9 ms | 0, ≤ 30 ms |
 
 Timings are in-process on an Apple M1 Max and exclude the embedder (about 90 ms per prompt).
 
 **What the first run found.**
-- **Corrections are lost when sessions end together.** `capture.add_pending` reads, rewrites and renames `pending.jsonl` through one shared `pending.tmp`, with no lock. With 12 Stop hooks at once, up to 4 of 12 corrections never reached the queue, and a Stop hook sometimes reported `FileNotFoundError`.
+- **Corrections were lost when sessions ended together** (fixed since: the queue is now written under a lock). `capture.add_pending` read, rewrote and renamed `pending.jsonl` through one shared `pending.tmp`, with no lock. With 12 Stop hooks at once, up to 4 of 12 corrections never reached the queue, and a Stop hook sometimes reported `FileNotFoundError`.
 - **SessionStart cost now grows with the store.** Building the workstream board opens every memory file (`work.all_open`): 430 ms at 10,000 memories, most of the hook. The table above this section has 43 ms at that size, measured before workstreams existed.
 - **Recall is weak on paraphrase and precision is low.** About half of the paraphrased prompts miss, and three of five injected items are not the wanted one. This matches the 20-prompt eval above (87% recall, 51% precision) on a public corpus that anyone can rerun.
 - **The detector misses polite and indirect corrections** ("please use the template next time", "that test was passing before your change") and flags "broken" and "always" in ordinary requests. `run.py -v` lists every miss.

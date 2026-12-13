@@ -102,12 +102,10 @@
   "max": 0
  },
  "parallel.lost_pending": {
-  "max": 0,
-  "known": "capture.add_pending rewrites pending.jsonl without a lock, so corrections are lost when sessions end together"
+  "max": 0
  },
  "parallel.stop_errors": {
-  "max": 0,
-  "known": "same cause as parallel.lost_pending: two Stop hooks share pending.tmp and one fails with FileNotFoundError"
+  "max": 0
  },
  "parallel.guard_wrong": {
   "max": 0

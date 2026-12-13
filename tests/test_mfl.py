@@ -9,8 +9,10 @@ import math
 import os
 import re
 import stat
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -267,6 +269,47 @@ class TestHooks(Base):
         self.assertTrue(d["systemMessage"].startswith("mem-fusion ▸ recalled"))
         self.assertEqual(d["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
         self.assertIn("<lesson", d["hookSpecificOutput"]["additionalContext"])
+
+
+class TestPendingQueue(Base):
+    """The pending queue is shared by every session: concurrent writers must not lose an entry."""
+
+    def test_concurrent_adds_lose_nothing(self):
+        code = ("import sys, time\n"
+                "sys.path.insert(0, sys.argv[1])\n"
+                "from mfl import capture\n"
+                "while time.time() < float(sys.argv[3]): pass\n"     # all writers start together
+                "for i in range(5):\n"
+                "    capture.add_pending(f'correction {sys.argv[2]}-{i}', ['wrong'], sys.argv[2], 'hook')\n")
+        env = {**os.environ, "MFL_PENDING": str(config.PENDING_PATH), "MFL_DATA_DIR": str(self.tmp)}
+        start = str(time.time() + 1.5)
+        procs = [subprocess.Popen([sys.executable, "-I", "-c", code, str(ROOT), f"s{n}", start], env=env,
+                                  stderr=subprocess.PIPE, text=True) for n in range(8)]
+        errs = [p.communicate(timeout=60)[1] for p in procs]
+        self.assertEqual([p.returncode for p in procs], [0] * 8, errs)
+        pend = capture.load_pending()
+        self.assertEqual(len({e["id"] for e in pend}), 40)
+        self.assertEqual(len(pend), 40)
+        self.assertEqual(stat.S_IMODE(os.stat(config.PENDING_PATH).st_mode), 0o600)
+        self.assertEqual([p.name for p in self.tmp.iterdir() if p.name.endswith(".tmp")], [])     # no temp file left behind
+
+    def test_busy_lock_times_out_and_stop_keeps_the_correction(self):
+        hooks.prompt_submit({"session_id": "busy", "prompt": "that's wrong, the limit is per key"})
+        mock.patch.object(index, "is_stale", lambda con, state=None: False).start()
+        self.addCleanup(mock.patch.stopall)
+        with mock.patch.object(capture, "LOCK_WAIT", 0.2), capture._locked(config.PENDING_PATH):
+            with self.assertRaises(TimeoutError):        # a stuck writer can't hold a hook past its time limit
+                hooks.stop({"session_id": "busy"})
+        self.assertEqual(capture.load_pending(), [])
+        self.assertIn("NOT recorded", hooks.stop({"session_id": "busy"})["status"])   # retried at the next Stop
+        self.assertEqual(len(capture.load_pending()), 1)
+
+    def test_failed_write_leaves_queue_and_no_temp_file(self):
+        capture.add_pending("first correction", ["wrong"], "s", "hook")
+        with mock.patch.object(os, "replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            capture.add_pending("second correction", ["wrong"], "s", "hook")
+        self.assertEqual([e["text"] for e in capture.load_pending()], ["first correction"])
+        self.assertEqual([p.name for p in self.tmp.iterdir() if p.name.endswith(".tmp")], [])
 
 
 class TestBeCreative(Base):

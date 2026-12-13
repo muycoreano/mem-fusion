@@ -5,10 +5,14 @@ pasted material or email bodies, so outside content can't plant a lesson.
 Detected corrections become *pending* entries; only a lesson written to
 lessons.md (via the mem-fusion skill) is ever injected as a rule.
 """
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
 import re
+import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -70,15 +74,47 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+LOCK_WAIT = 5.0   # seconds to wait for another writer: well inside the Stop hook's 10 s limit
+
+
+@contextlib.contextmanager
+def _locked(path: Path):
+    """One writer at a time across processes, for the read-change-write of the queue (as work._locked).
+
+    Every session's Stop hook writes this one file. The wait is bounded: a writer that is stuck
+    while holding the lock raises TimeoutError here instead of holding a hook past its time limit.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path.with_suffix(".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        give_up = time.monotonic() + LOCK_WAIT
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= give_up:
+                    raise TimeoutError(f"{path.name} is locked by another process") from None
+                time.sleep(0.01)
+        yield
+    finally:
+        os.close(fd)   # closing drops the lock
+
+
 def _write_all(entries: list[dict], path: Path) -> None:
+    """Replace the queue atomically. Call with the lock held."""
     # Drop decided entries after PENDING_KEEP_DAYS so the queue stays small for years.
     cutoff = (datetime.now(timezone.utc) - timedelta(days=config.PENDING_KEEP_DAYS)).isoformat()
     entries = [e for e in entries if e.get("status") == "pending" or (e.get("ts") or "") >= cutoff]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text("".join(json.dumps(e) + "\n" for e in entries))
-    os.chmod(tmp, 0o600)
-    tmp.replace(path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.", suffix=".tmp")   # created 0600
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write("".join(json.dumps(e) + "\n" for e in entries))
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
 
 
 def load_pending(path: Path | None = None) -> list[dict]:
@@ -99,25 +135,27 @@ def add_pending(text: str, signals: list[str], session_id: str, source: str,
     path = path or config.PENDING_PATH
     excerpt = clean_user_text(text)[:500]
     pid = "P-" + hashlib.sha256(excerpt.encode()).hexdigest()[:8]
-    entries = load_pending(path)
-    if any(e["id"] == pid for e in entries):
-        return None
-    e = {"id": pid, "ts": ts or _now(), "session_id": session_id, "source": source,
-         "signals": signals, "text": excerpt, "status": "pending", "resolution": None}
-    entries.append(e)
-    _write_all(entries, path)
+    with _locked(path):
+        entries = load_pending(path)
+        if any(e["id"] == pid for e in entries):
+            return None
+        e = {"id": pid, "ts": ts or _now(), "session_id": session_id, "source": source,
+             "signals": signals, "text": excerpt, "status": "pending", "resolution": None}
+        entries.append(e)
+        _write_all(entries, path)
     return e
 
 
 def set_status(pid: str, status: str, resolution: str | None, path: Path | None = None) -> bool:
     path = path or config.PENDING_PATH
-    entries = load_pending(path)
-    hit = False
-    for e in entries:
-        if e["id"] == pid:
-            e["status"], e["resolution"], hit = status, resolution, True
-    if hit:
-        _write_all(entries, path)
+    with _locked(path):
+        entries = load_pending(path)
+        hit = False
+        for e in entries:
+            if e["id"] == pid:
+                e["status"], e["resolution"], hit = status, resolution, True
+        if hit:
+            _write_all(entries, path)
     return hit
 
 

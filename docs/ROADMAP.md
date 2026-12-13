@@ -173,21 +173,16 @@ Every memory tool publishes chat Q&A scores. None publishes whether the agent st
 - **Privacy scan for memories**, not only the repo. The audit's privacy heuristics run on changed memory files at Stop and warn in the status line. `metadata.public: true` opts a memory out.
 - If Anthropic ships consolidation for Claude Code, use it here and drop overlapping work.
 
-### 1.4: one memory across Claude surfaces, then replicas
+### 1.4: one memory everywhere, many sessions at once
 
-First of all, concurrent sessions: leases on workstream steps, fencing tokens, and a PreToolUse deny on resources another session holds, so that any session can pick up any work without two of them writing the same thing. Both the Desktop adapter and replicas add writers, so this comes before them. Design: [concurrent-sessions.md](design/concurrent-sessions.md), about 720 lines with tests; the local core comes first.
+One user works anywhere, in as many sessions as they like, and memory follows without collisions. Design: [memory-replica.md](design/memory-replica.md). It is built in four steps, and each step is useful alone:
 
-Then Claude Desktop chat and Cowork share the Code store through a local MCP Desktop Extension (`mfl mcp`). There are no hooks there, so Desktop pulls the rules and recall itself, and its corrections go into the same ledger. Design: [desktop-replica.md](design/desktop-replica.md). This addresses §2 #4 now, at about 250 lines, and is dropped piece by piece as Anthropic ships the equivalent. Sharing between people is a separate design.
+1. **Concurrent sessions:** leases on workstream steps, fencing tokens, a PreToolUse deny on resources another session holds, and compare-and-swap memory writes. This comes first because every later step adds writers.
+2. **Desktop chat and Cowork:** `mfl mcp`, a local Desktop Extension, gives them the same store, recall and work board without hooks. It addresses §2 #4, and is dropped piece by piece as Anthropic ships the equivalent.
+3. **Other assistants (Grok, Gemini):** guests push into quarantine, the user accepts or rejects, and guests read back a digest. No one else will build this.
+4. **The user's other machines:** each is a peer with a local replica, journaling its writes to the home machine, which merges them and flags conflicts.
 
-Then cross-vendor replicas:
-
-
-The design is done ([replicas-1.1.md](design/replicas-1.1.md)). It moves after enforcement for three reasons:
-- the demand evidence (§2 #4) is mostly about Claude-to-Claude sharing, which Anthropic is likely to absorb;
-- cross-vendor sharing is a smaller audience;
-- enforcement is where the pain and the differentiation are.
-
-It stays on the roadmap because no one else will build it.
+Sharing memory between different people is a separate design that builds on this one.
 
 ### Experimental track
 

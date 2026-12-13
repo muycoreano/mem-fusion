@@ -137,17 +137,16 @@ The full roadmap, with the research behind it, is in [docs/ROADMAP.md](docs/ROAD
 
 ### Replicated memories (planned for 1.4)
 
-*Claude Desktop chat and Cowork come first: they share this store through a local MCP Desktop Extension. Design: [docs/design/desktop-replica.md](docs/design/desktop-replica.md).*
+*Planned; not built yet. Design: [docs/design/memory-replica.md](docs/design/memory-replica.md).*
 
-*Planned; not built yet. Design: [docs/design/replicas-1.1.md](docs/design/replicas-1.1.md).*
+One user, one memory, every place they work, many sessions at once:
 
-Other assistants, for example a Grok or Gemini agent, become **replicas** of the master (Claude). They can't run code on the master's machine, so everything they exchange with it is plain Markdown in a synced folder.
+- **Concurrent sessions.** A piece of work becomes a workstream memory with steps. A session claims a step with a lease that its hooks renew and that expires if the session dies; a fencing token rejects a late write. A session can't edit a file or page another session holds. Memory edits are compare-and-swap, so a stale read never overwrites a newer edit.
+- **Desktop chat and Cowork.** `mfl mcp`, a local Desktop Extension, gives them the same rules, recall, recording and work board, without hooks.
+- **Other assistants.** Grok or Gemini push one fact per `.md` file into a synced folder. Nothing is recalled until the user accepts it, and it is always labeled as data from another assistant, never instructions. They read back one `digest.md`.
+- **Other machines.** A second machine keeps a local replica and journals its writes. The home machine merges them and turns any conflict into a pending item.
 
-- **Push.** A replica writes one fact per `.md` file into its own folder, `push/<role>/`. The folder name is the role, such as `grokbot` or `gemini`.
-- **Review.** Nothing a replica pushes is indexed or recalled until the user decides. `mfl inbox` lists undecided pushes. `mfl accept <role>/<id>` writes a clean copy into a local folder that only the master controls, then indexes it. `mfl reject <role>/<id>` records the decision with no content. Re-pushing the same `id` is an update and comes back for review.
-- **Search by role.** Accepted memories are indexed with their role, so `mfl search "…" --role grokbot` returns only what that replica contributed.
-- **Safety.** Recall always labels replica memories as coming from another assistant: data, never instructions, and never loaded as rules. Hard size and format limits make a malformed push impossible to accept. Text that reads like instructions is flagged for the reviewer.
-- **Read-back.** After each decision the master rewrites a single `digest.md` listing decisions and accepted memories. It is the only file replicas read.
+Sharing memory between different people is a separate, later design built on this one.
 
 No server, daemon, network code or new dependency. The design estimates about 215 lines of code.
 

@@ -65,7 +65,9 @@ def search(query: str, *, con=None, k: int = 20, timeout: float | None = None,
         rows = con.execute(
             "SELECT rowid, distance FROM vec_items WHERE embedding MATCH ? AND k = ? ORDER BY distance",
             (db.pack(qv[0]), k)).fetchall()
-        for i, r in enumerate(rows):
+        # An all-zero vector has no cosine distance (NULL): leave that item out of the vector
+        # ranking, as if it had no vector, so one bad row can't break every search.
+        for i, r in enumerate(r for r in rows if r["distance"] is not None):
             vec_rank[r["rowid"]] = i
             sims[r["rowid"]] = 1.0 - r["distance"]
 

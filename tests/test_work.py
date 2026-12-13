@@ -138,6 +138,128 @@ class TestLeases(WorkBase):
         self.assertFalse(coord.covers("artifact:x#a", "artifact:x#b"))
 
 
+class TestOpenWorkstreams(WorkBase):
+    """all_open remembers which files it has read, and still follows every change to the folder."""
+
+    def slugs(self):
+        return sorted(w.slug for w in work.all_open(self.con))
+
+    def note(self, name, text="An ordinary memory, not a workstream."):
+        (config.MEMORY_DIR / f"{name}.md").write_text(f"---\nname: {name}\ndescription: d\n---\n{text}\n")
+
+    def test_changes_between_two_calls_are_seen(self):
+        self.note("plain")
+        self.assertEqual(self.slugs(), ["report-tax"])
+        work.new("second", "Another task", ["only step"])                 # created
+        self.assertEqual(self.slugs(), ["report-tax", "second"])
+        work.claim(self.con, "second", A, 1)
+        work.done(self.con, "second", 1, A, "ok")                         # closed by its last step
+        self.assertEqual(self.slugs(), ["report-tax"])
+        p = config.MEMORY_DIR / "report-tax.md"
+        p.write_text(p.read_text().replace("work: open", "work: closed"))   # closed by hand
+        self.assertEqual(self.slugs(), [])
+        p.write_text(p.read_text().replace("work: closed", "work: open"))   # and reopened
+        self.assertEqual(self.slugs(), ["report-tax"])
+        p.unlink()                                                        # deleted
+        self.assertEqual(self.slugs(), [])
+        self.note("plain", "---\nwork: open\n---\nnot frontmatter")       # a plain memory rewritten into one
+        (config.MEMORY_DIR / "plain.md").write_text(
+            "---\nname: plain\ndescription: d\nwork: open\n---\nGoal: g\n\n## Steps\n- [ ] 1. a step\n")
+        self.assertEqual(self.slugs(), ["plain"])
+
+    def test_unchanged_folder_is_not_read_again(self):
+        for i in range(20):
+            self.note(f"plain-{i}")
+        real, calls = work._marked_open, []
+        with mock.patch.object(work, "_marked_open", lambda p: calls.append(p) or real(p)):
+            self.assertEqual(self.slugs(), ["report-tax"])
+            self.assertEqual(len(calls), 21)            # first call: every file
+            calls.clear()
+            self.assertEqual(self.slugs(), ["report-tax"])
+            self.assertEqual(calls, [])                 # second call: none
+            self.note("plain-3", "Edited.")
+            self.assertEqual(self.slugs(), ["report-tax"])
+            self.assertEqual([Path(c).name for c in calls], ["plain-3.md"])   # then only what changed
+
+    def test_another_connection_shares_the_record(self):
+        self.slugs()
+        other = coord.connect()
+        self.addCleanup(other.close)
+        with mock.patch.object(work, "_marked_open", side_effect=AssertionError("read a file")):
+            self.assertEqual([w.slug for w in work.all_open(other)], ["report-tax"])
+
+    def test_without_a_usable_record_every_file_is_read(self):
+        self.note("plain")
+        self.assertEqual([w.slug for w in work.all_open()], ["report-tax"])      # no connection
+        dead = coord.connect()
+        dead.close()
+        self.assertEqual([w.slug for w in work.all_open(dead)], ["report-tax"])  # a closed one
+        self.con.execute("DROP TABLE IF EXISTS work_seen")
+        self.con.execute("CREATE TABLE work_seen (unexpected TEXT)")             # a record it can't use
+        self.assertEqual(self.slugs(), ["report-tax"])
+
+    def test_record_does_not_touch_leases_or_schema_version(self):
+        work.claim(self.con, "report-tax", A, 1)
+        self.slugs()
+        self.assertEqual(len(coord.all_leases(self.con)), 1)
+        self.assertEqual(self.con.execute("PRAGMA user_version").fetchone()[0], coord.SCHEMA_VERSION)
+
+
+class TestWorkKeyUnderMetadata(WorkBase):
+    """Claude Code's own memory writer rewrites a memory file's frontmatter and moves `work` under
+    `metadata:`. The workstream must still be found, worked and closed, the key staying where it is."""
+
+    FRONT = ['---', 'name: nested-task', 'description: "An example task"', 'metadata:', '  node_type: memory',
+             '  work: open', '  type: project', '  as_of: 2026-01-01',
+             '  originSessionId: 00000000-0000-0000-0000-000000000000', '  modified: 2026-01-01T00:00:00.000Z', '---']
+
+    def setUp(self):
+        super().setUp()
+        (config.MEMORY_DIR / "report-tax.md").unlink()
+        self.path = config.MEMORY_DIR / "nested-task.md"
+        self.path.write_text("\n".join(self.FRONT + [
+            "Goal: An example task", "", "## Brief", "A note that says work: open in passing.", "  work: open", "",
+            "## Steps", "- [ ] 1. First step", "- [ ] 2. Second step", "  - needs: 1"]) + "\n")
+
+    def front(self):
+        return self.path.read_text().split("\n")[:len(self.FRONT)]
+
+    def test_found_listed_and_on_the_board(self):
+        self.assertEqual(work.load("nested-task").status, "open")
+        self.assertEqual([w.slug for w in work.all_open(self.con)], ["nested-task"])
+        self.assertIn("nested-task (0/2 done)", work.board(self.con, A)[0])
+
+    def test_claim_release_done_and_close_keep_the_frontmatter(self):
+        self.assertEqual(work.claim(self.con, "nested-task", A)[0].n, 1)      # `mfl work next`
+        work.release(self.con, "nested-task", 1, A, "paused")
+        work.claim(self.con, "nested-task", A, 1)
+        work.done(self.con, "nested-task", 1, A, "ok")
+        self.assertEqual(self.front(), self.FRONT)                     # still open, nothing moved
+        work.claim(self.con, "nested-task", A, 2)
+        work.done(self.con, "nested-task", 2, A, "ok")
+        want = [ln.replace("work: open", "work: closed") for ln in self.FRONT]
+        self.assertEqual(self.front(), want)                           # closed in place, every other line as it was
+        self.assertIn("\n  work: open\n", self.path.read_text())       # the body's own text is not touched
+        self.assertEqual(work.load("nested-task").status, "closed")
+        self.assertEqual(work.all_open(self.con), [])
+
+    def test_top_level_key_wins_and_is_the_one_closed(self):
+        lines = self.path.read_text().split("\n")
+        lines.insert(len(self.FRONT) - 1, "work: open")
+        self.path.write_text("\n".join(lines).replace("- [ ] 2. Second step\n  - needs: 1\n", ""))
+        work.claim(self.con, "nested-task", A, 1)
+        work.done(self.con, "nested-task", 1, A, "ok")
+        text = self.path.read_text()
+        self.assertIn("\nwork: closed\n---", text)
+        self.assertIn("\n  work: open\n  type: project", text)
+
+    def test_prompt_hook_filter_sees_it(self):
+        self.assertTrue(work._marked_open(str(self.path)))
+        self.path.write_text(self.path.read_text().replace("  work: open\n  type", "  work: closed\n  type"))
+        self.assertEqual(work.load("nested-task").status, "closed")
+        self.assertEqual(work.all_open(self.con), [])                  # the body's "work: open" is not the key
+
+
 class TestGuard(WorkBase):
     def setUp(self):
         super().setUp()

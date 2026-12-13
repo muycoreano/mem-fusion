@@ -134,7 +134,7 @@ def work_cmd(a) -> int:
         return 2
     try:
         if a.wcmd == "ls":
-            items = [work.load(a.slug)] if a.slug else work.all_open()
+            items = [work.load(a.slug)] if a.slug else work.all_open(con)
             if not items:
                 print("no open workstreams")
             for ws in items:

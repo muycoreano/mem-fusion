@@ -71,8 +71,7 @@
   "max": 500
  },
  "scale.session_start_ms@10000": {
-  "max": 200,
-  "known": "SessionStart reads every memory file to build the workstream board (work.all_open), so its cost grows with the store; TEST-RESULTS.md has 43 ms at this size from before workstreams"
+  "max": 200
  },
  "scale.stop_ms@1000": {
   "max": 200
@@ -102,12 +101,10 @@
   "max": 0
  },
  "parallel.lost_pending": {
-  "max": 0,
-  "known": "capture.add_pending rewrites pending.jsonl without a lock, so corrections are lost when sessions end together"
+  "max": 0
  },
  "parallel.stop_errors": {
-  "max": 0,
-  "known": "same cause as parallel.lost_pending: two Stop hooks share pending.tmp and one fails with FileNotFoundError"
+  "max": 0
  },
  "parallel.guard_wrong": {
   "max": 0

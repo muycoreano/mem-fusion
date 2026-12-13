@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `docs/design/memory-replica.md`: one 1.4 design for memory everywhere, for one user, merging three earlier designs:
+- `docs/design/memory-replica.md`: one design (now 1.1) for memory everywhere, for one user, merging three earlier designs:
   - **Concurrent sessions (new):** work becomes a workstream memory with steps. A session claims a step with a lease that its hooks renew and that expires on its own. A fencing token rejects a late write from an expired holder. A claim takes all the resources a step touches or none. A PreToolUse deny stops edits to a resource another session holds, and memory edits are compare-and-swap. New commands: `mfl work ls|next|claim|done|release|block|new|steal`.
   - **The user's other machines (new):** a second machine keeps a local replica and journals its writes to the share folder. The home machine merges them and turns a conflicting edit into a pending item. Claims across machines are advisory.
   - **Desktop chat and Cowork:** `mfl mcp` gains `work_*` tools and compare-and-swap in `memory_record`.
@@ -24,6 +24,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `UPGRADE.md`: moving a v0.x install to 1.0. It covers backing up Qdrant, exporting memories to Markdown files with duplicates removed, removing v0.x, and updating skills and scheduled jobs that call the old MCP tools.
 
 ### Changed
+- `memory-replica.md` reviewed against the code (§0). The changes:
+  - workstream steps are a Markdown checklist in the body, because the frontmatter parser has no lists;
+  - the session id comes from `CLAUDE_CODE_SESSION_ID`, so the model never handles a token;
+  - peers share a synced memory directory, with one ledger per machine, in place of a journal and merge;
+  - PreToolUse is the heartbeat, with a 30 ms budget;
+  - the Stop conflict queue is dropped;
+  - the workstream board is kept out of the guest digest unless shared.
+- Roadmap renumbered: replicated memories and concurrent sessions are now 1.1 (released as 1.1.0–1.1.3), and enforcement, the benchmark and trust move to 1.2–1.4.
 - Design docs: `concurrent-sessions.md`, `desktop-replica.md` and `replicas-1.1.md` are removed, merged into `memory-replica.md`. README and ROADMAP 1.4 now describe the four build steps and link the merged design.
 - The bundled skill moved from `skill/` to `skills/mem-fusion/`. Re-point the link: `ln -sfn ~/code/mem-fusion/skills/mem-fusion ~/.claude/skills/mem-fusion`.
 

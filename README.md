@@ -133,9 +133,9 @@ Vector search is exact brute force: about 85 ms at 100k live items and 170 ms at
 
 ## Roadmap
 
-The full roadmap, with the research behind it, is in [docs/ROADMAP.md](docs/ROADMAP.md). In short: 1.0.3 fixes correction false alarms and compaction loss; 1.1 enforces lessons at the point of use (PreToolUse guards, recurrence detection, subagent coverage, plugin packaging); 1.2 publishes a benchmark of whether corrections stick; 1.3 adds freshness checks and contradiction flags; 1.4 brings replicated memories, described below.
+The full roadmap, with the research behind it, is in [docs/ROADMAP.md](docs/ROADMAP.md). In short: 1.0.3 fixed correction false alarms and compaction loss; 1.1 (in progress) brings replicated memories and concurrent sessions, described below; 1.2 enforces lessons at the point of use (PreToolUse guards, recurrence detection, subagent coverage, plugin packaging); 1.3 publishes a benchmark of whether corrections stick; 1.4 adds freshness checks and contradiction flags.
 
-### Replicated memories (planned for 1.4)
+### Replicated memories (1.1, in progress)
 
 *Planned; not built yet. Design: [docs/design/memory-replica.md](docs/design/memory-replica.md).*
 
@@ -144,7 +144,7 @@ One user, one memory, every place they work, many sessions at once:
 - **Concurrent sessions.** A piece of work becomes a workstream memory with steps. A session claims a step with a lease that its hooks renew and that expires if the session dies; a fencing token rejects a late write. A session can't edit a file or page another session holds. Memory edits are compare-and-swap, so a stale read never overwrites a newer edit.
 - **Desktop chat and Cowork.** `mfl mcp`, a local Desktop Extension, gives them the same rules, recall, recording and work board, without hooks.
 - **Other assistants.** Grok or Gemini push one fact per `.md` file into a synced folder. Nothing is recalled until the user accepts it, and it is always labeled as data from another assistant, never instructions. They read back one `digest.md`.
-- **Other machines.** A second machine keeps a local replica and journals its writes. The home machine merges them and turns any conflict into a pending item.
+- **Other machines.** The memory directory is synced; each machine keeps its own ledger file and index, and a conflicting edit becomes a pending item.
 
 Sharing memory between different people is a separate, later design built on this one.
 

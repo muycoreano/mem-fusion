@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `skills/mem-fusion-dev/`: architect and engineer roles for developing mem-fusion in two sessions, coordinated through a workstream and a worktree per task.
 - **Corrected-Once benchmark (`eval/corrected_once/`):** twelve synthetic cases run through `claude -p` with no memory, native auto memory, and native plus mem-fusion, at two store sizes. First results are in TEST-RESULTS.md: 1/12, 12/12 and 12/12 on a small store; native 5/12 and mem-fusion 8/12 with 400 unrelated memories.
 
+### Fixed
+- **Corrections were lost when sessions ended together.** The pending queue is now read, changed and written under a lock, through its own temp file. Twelve sessions ending at once: 0 lost (was up to 9 of 12). If the lock is busy for 5 s, Stop keeps the correction for the next Stop and carries on. (#9)
+- **SessionStart slowed as the store grew.** The workstream board remembers which files it has read (table `work_seen` in `coord.db`) and reads only new or changed ones: about 80 ms at 10,000 memories, was about 370 ms. The first SessionStart on a new store still reads every file once. (#10)
+- **One all-zero vector made every search raise.** Such an item is now left out of the vector ranking and can still match by keyword. (#11)
+- **A workstream vanished when Claude Code's memory writer moved its `work` key under `metadata`.** The key is now read in either place and closed where it was found. (#12)
+
+### Changed
+- The quality suite's three `known` notes are removed, so all of its gates fail the run. 105 tests.
+
 ---
 
 ## [1.1.0] — 2026-12-13

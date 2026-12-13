@@ -137,6 +137,8 @@ The full roadmap, with the research behind it, is in [docs/ROADMAP.md](docs/ROAD
 
 ### Replicated memories (planned for 1.4)
 
+*Claude Desktop chat and Cowork come first: they share this store through a local MCP Desktop Extension. Design: [docs/design/desktop-replica.md](docs/design/desktop-replica.md).*
+
 *Planned; not built yet. Design: [docs/design/replicas-1.1.md](docs/design/replicas-1.1.md).*
 
 Other assistants, for example a Grok or Gemini agent, become **replicas** of the master (Claude). They can't run code on the master's machine, so everything they exchange with it is plain Markdown in a synced folder.

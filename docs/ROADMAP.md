@@ -173,7 +173,12 @@ Every memory tool publishes chat Q&A scores. None publishes whether the agent st
 - **Privacy scan for memories**, not only the repo. The audit's privacy heuristics run on changed memory files at Stop and warn in the status line. `metadata.public: true` opts a memory out.
 - If Anthropic ships consolidation for Claude Code, use it here and drop overlapping work.
 
-### 1.4: replicas (cross-vendor memory)
+### 1.4: one memory across Claude surfaces, then replicas
+
+First, Claude Desktop chat and Cowork share the Code store through a local MCP Desktop Extension (`mfl mcp`). There are no hooks there, so Desktop pulls the rules and recall itself, and its corrections go into the same ledger. Design: [desktop-replica.md](design/desktop-replica.md). This addresses §2 #4 now, at about 250 lines, and is dropped piece by piece as Anthropic ships the equivalent. Sharing between people is a separate design.
+
+Then cross-vendor replicas:
+
 
 The design is done ([replicas-1.1.md](design/replicas-1.1.md)). It moves after enforcement for three reasons:
 - the demand evidence (§2 #4) is mostly about Claude-to-Claude sharing, which Anthropic is likely to absorb;

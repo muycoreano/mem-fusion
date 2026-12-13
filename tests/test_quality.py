@@ -61,7 +61,14 @@ class TestGateCanFail(unittest.TestCase):
         with mock.patch.object(config, "VEC_MIN_SIM", -1.0), mock.patch.object(config, "VEC_FLOOR_SIM", -1.0):
             out = self.failed("accuracy")
         self.assertIn("accuracy.noise_rate", out)
-        self.assertIn("accuracy.precision", out)
+
+    def test_a_missing_relative_gate_is_caught(self):
+        with mock.patch.object(config, "VEC_REL_MARGIN", 1.0):
+            self.assertIn("accuracy.precision", self.failed("accuracy"))
+
+    def test_out_of_scale_rank_adjustments_are_caught(self):
+        with mock.patch.object(config, "LESSON_BOOST", 1.15), mock.patch.object(config, "AGE_FLOOR", 0.0):
+            self.assertIn("recall.mrr", self.failed("recall"))
 
     def test_serving_dead_items_is_caught(self):
         with mock.patch.object(sources.Record, "live", property(lambda self: True)), \

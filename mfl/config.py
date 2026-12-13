@@ -38,6 +38,11 @@ MAX_EMBED_CHARS = 6000
 RRF_K          = 60
 VEC_MIN_SIM    = float(os.environ.get("MFL_VEC_MIN_SIM", "0.62"))   # inject on vector alone at/above this
 VEC_FLOOR_SIM  = float(os.environ.get("MFL_VEC_FLOOR_SIM", "0.52")) # with a keyword hit, inject at/above this
+# Ranking is by reciprocal rank, where neighbouring ranks differ by about 1.6% (1/60 against 1/61),
+# so the adjustments below are sized in ranks. Check any change with eval/quality/run.py.
+VEC_REL_MARGIN = 0.06    # after the gates above, keep only hits within this similarity of the best hit
+LESSON_BOOST   = 1.01    # a tie-breaker, worth about half a rank: a lesson goes ahead of a memory that ties with it
+AGE_FLOOR      = 0.96    # the most that age can cost an item, however old: about two and a half ranks
 MAX_INJECT     = 3
 MAX_INJECT_CHARS = 1800
 SESSION_START_MAX_CHARS = 6000  # hard cap on rules injected at session start; the rest are recalled per prompt

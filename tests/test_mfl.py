@@ -177,8 +177,60 @@ class TestIndexAndSearch(Base):
 
     def test_age_decay_only_for_volatile_types(self):
         from datetime import date
-        self.assertLess(search._age_factor("project", "2025-12-06", date(2026, 12, 6)), 0.2)
-        self.assertEqual(search._age_factor("feedback", "2020-01-01", date(2026, 12, 6)), 1.0)
+        today = date(2026, 12, 6)
+        year_old = search._age_factor("project", "2025-12-06", today)
+        self.assertLess(year_old, search._age_factor("project", "2026-11-06", today))
+        self.assertGreaterEqual(search._age_factor("project", "2001-01-01", today), config.AGE_FLOOR)   # bounded
+        self.assertLess(year_old, config.AGE_FLOOR + 0.01)
+        self.assertEqual(search._age_factor("feedback", "2020-01-01", today), 1.0)
+
+    def test_old_on_topic_memory_outranks_fresh_off_topic_lesson(self):
+        from datetime import date
+        index.run(con=self.con, records=[
+            memory("backup-schedule", "the database backup run is nightly at two; each nightly backup is kept thirty days",
+                   mtype="reference", as_of="2026-06-01"),
+            memory("backup-owner", "the database backup is owned by the platform team"),
+            lesson(1, ["schema migration order"], "Apply the schema migration to the database before the window opens"),
+            lesson(2, ["restore drill"], "A restore that was never rehearsed will fail when it is needed; run the drill"),
+        ])
+        q, today = "when does the database backup run nightly", date(2026, 12, 6)
+        hits, _ = search.search(q, con=self.con, gate=False, today=today)
+        self.assertEqual([h.key for h in hits[:2]], ["memory:backup-schedule", "memory:backup-owner"])
+        with mock.patch.object(config, "LESSON_BOOST", 1.15), mock.patch.object(config, "AGE_FLOOR", 0.0):
+            hits, _ = search.search(q, con=self.con, gate=False, today=today)
+            self.assertEqual(hits[0].kind, "lesson")      # adjustments this large bury it: the old behavior
+
+    def test_newer_of_two_same_topic_project_memories_comes_first(self):
+        from datetime import date
+        text = "the billing export job status and what is left to do"
+        index.run(con=self.con, records=[memory("export-status-old", text, mtype="project", as_of="2026-03-01"),
+                                         memory("export-status-new", text, mtype="project", as_of="2026-12-01")])
+        hits, _ = search.search("billing export job status", con=self.con, today=date(2026, 12, 6))
+        self.assertEqual([h.key for h in hits], ["memory:export-status-new", "memory:export-status-old"])
+
+    def weak_and_strong(self):
+        index.run(con=self.con, records=[
+            memory("cache-ttl", "the cache ttl for session tokens is fifteen minutes"),
+            memory("cache-warm", "warm the cache after a deploy so the first request is fast for session users today"),
+        ])
+        return "cache ttl for session tokens"
+
+    def test_weak_second_hit_is_dropped_when_the_best_is_strong(self):
+        q = self.weak_and_strong()
+        hits, _ = search.search(q, con=self.con)
+        self.assertEqual([h.key for h in hits], ["memory:cache-ttl"])
+        with mock.patch.object(config, "VEC_REL_MARGIN", 1.0):          # it was the relative gate that dropped it
+            self.assertEqual(len(search.search(q, con=self.con)[0]), 2)
+
+    def test_ungated_search_ignores_the_relative_gate(self):
+        q = self.weak_and_strong()
+        with mock.patch.object(config, "VEC_REL_MARGIN", 0.0):
+            self.assertEqual(len(search.search(q, con=self.con, gate=False)[0]), 2)
+
+    def test_relative_gate_is_off_when_vectors_are_unavailable(self):
+        q = self.weak_and_strong()
+        with mock.patch.object(embed, "embed", down_embed), mock.patch.object(config, "VEC_REL_MARGIN", 0.0):
+            self.assertEqual(len(search.search(q, con=self.con)[0]), 2)   # top keyword hits, as before
 
     def test_db_is_private(self):
         self.assertEqual(stat.S_IMODE(os.stat(config.DB_PATH).st_mode), 0o600)

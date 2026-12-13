@@ -1,9 +1,11 @@
 """Hybrid retrieval: vector (cosine) + FTS5 keyword, fused by reciprocal rank.
 
 Only live items are eligible: retired or superseded entries are never returned.
-Volatile memory types lose rank with age. A relevance gate keeps junk out of
-the prompt: an item needs high vector similarity, or a keyword hit plus
-moderate similarity (or a keyword hit alone when vectors are unavailable).
+Volatile memory types lose a little rank with age, enough to put the newer of two
+items on one topic first. A relevance gate keeps junk out of the prompt: an item
+needs high vector similarity, or a keyword hit plus moderate similarity, and must
+then be about as similar as the best hit (or, when vectors are unavailable, be a
+top keyword hit).
 """
 import re
 from dataclasses import dataclass
@@ -45,7 +47,8 @@ def _age_factor(mtype: str, as_of: str, today: date) -> float:
         age = (today - date.fromisoformat(as_of[:10])).days
     except ValueError:
         return 1.0
-    return 0.5 ** (max(age, 0) / hl)
+    # Bounded: age decides between items of about equal relevance, never buries an on-topic one.
+    return config.AGE_FLOOR + (1.0 - config.AGE_FLOOR) * 0.5 ** (max(age, 0) / hl)
 
 
 def search(query: str, *, con=None, k: int = 20, timeout: float | None = None,
@@ -98,9 +101,15 @@ def search(query: str, *, con=None, k: int = 20, timeout: float | None = None,
                 continue
         rrf = sum(1.0 / (config.RRF_K + r[rid]) for r in (vec_rank, kw_rank) if rid in r)
         if it["kind"] == "lesson":
-            rrf *= 1.15        # mistakes outrank background facts at equal relevance
+            rrf *= config.LESSON_BOOST   # mistakes outrank background facts at equal relevance
         rrf *= _age_factor(it["type"], it["as_of"], today)
         hits.append(Hit(it["key"], it["kind"], it["title"], it["body"], it["type"], it["as_of"],
                         it["source_path"], sim, kw, rrf))
+    if gate and info["vector"] and hits:
+        # Relative gate: on a store with many short texts on neighbouring topics, weak matches clear
+        # the absolute thresholds and fill the slots a strong match leaves. Every hit here has a
+        # similarity (the absolute gate requires one), so a keyword match gets no exemption.
+        best = max(h.sim for h in hits)
+        hits = [h for h in hits if h.sim >= best - config.VEC_REL_MARGIN]
     hits.sort(key=lambda h: h.score, reverse=True)
     return hits, info

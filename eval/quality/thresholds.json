@@ -1,21 +1,21 @@
 {
  "recall.lexical": {
-  "min": 0.9
+  "min": 0.95
  },
  "recall.paraphrase": {
-  "min": 0.52
+  "min": 0.61
  },
  "recall.stale": {
-  "min": 0.8
+  "min": 1.0
  },
  "recall.all": {
-  "min": 0.72
+  "min": 0.81
  },
  "recall.mrr": {
-  "min": 0.68
+  "min": 0.87
  },
  "accuracy.precision": {
-  "min": 0.4
+  "min": 0.72
  },
  "accuracy.noise_rate": {
   "max": 0.1
@@ -54,11 +54,11 @@
   "min": 1.0
  },
  "scale.recall_kept@1000": {
-  "min": 0.97,
+  "min": 0.99,
   "embedder": "recorded"
  },
  "scale.recall_kept@10000": {
-  "min": 0.97,
+  "min": 0.99,
   "embedder": "recorded"
  },
  "scale.prompt_p95_ms@1000": {

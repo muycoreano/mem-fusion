@@ -29,11 +29,23 @@
  "accuracy.freshness": {
   "min": 1.0
  },
+ "learning.detect_precision": {
+  "min": 0.97
+ },
  "learning.detect_precision_tuned": {
   "min": 0.93
  },
+ "learning.detect_precision_held_out": {
+  "min": 0.9
+ },
+ "learning.detect_recall": {
+  "min": 0.93
+ },
  "learning.detect_recall_tuned": {
-  "min": 0.75
+  "min": 0.87
+ },
+ "learning.detect_recall_held_out": {
+  "min": 0.8
  },
  "learning.flagged": {
   "min": 1.0

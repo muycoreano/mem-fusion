@@ -109,6 +109,61 @@ class TestDetect(unittest.TestCase):
         for s in self.NEG:
             self.assertFalse(capture.detect(s), s)
 
+    # Indirect and polite corrections: one invented example per kind, with the kind it must raise.
+    INDIRECT = [("the footer still has the old address", "still"),
+                ("you rounded the totals again", "again"),
+                ("please keep the file names as they are next time", "remember"),
+                ("I'd rather you showed me the plan first", "prefer"),
+                ("almost, but the second column is the net figure", "almost"),
+                ("the import worked before your refactor", "regressed"),
+                ("you swapped the start and end dates", "mixed"),
+                ("I asked for the short version", "asked"),
+                ("we agreed to keep the old names", "agreed"),
+                ("the row counts are off by two", "off"),
+                ("use the weekly figures, not the daily ones", "contrast"),
+                ("that isn't what the spec describes", "notwhat"),
+                ("change it back to the earlier layout", "undo"),
+                ("please don't reformat the whole file", "dont"),
+                ("you dropped the last row", "missed"),
+                ("you're overthinking the layout", "youre"),
+                ("the intro is too wordy", "quality")]
+
+    def test_indirect_corrections(self):
+        for s, kind in self.INDIRECT:
+            self.assertIn(kind, capture.detect(s), s)
+
+    def test_a_question_is_not_a_rule_or_a_verdict(self):
+        for s in ["should I always use a transaction here?", "is the second paragraph too long?",
+                  "does the footer still show the old address?", "do you want it changed back to the earlier layout?",
+                  "what does 'not quite: see below' mean in this comment?", "never mind, it loaded"]:
+            self.assertFalse(capture.detect(s), s)
+        self.assertTrue(capture.detect("Is this the final draft? It is too long."))     # only the question is exempt
+        self.assertTrue(capture.detect("why did you remove the index?"))                # unguarded kinds still fire
+
+    def test_relayed_words_are_not_the_users_own(self):
+        for s in ["the customer said the page is broken on mobile, can you look",
+                  "support reports that the totals don't add up for one account, find out why",
+                  "the reviewer wrote that the export is broken; reproduce it"]:
+            self.assertFalse(capture.detect(s), s)
+        self.assertEqual(capture.detect("the page is broken on mobile"), ["failed"])
+        self.assertTrue(capture.detect("They said it was fine. The export is broken."))  # the relay is another sentence
+
+    def test_prefilter_never_hides_a_match(self):
+        """A pattern is skipped when none of its required literals is in the message; that must
+        never skip a pattern that would have matched."""
+        sys.path.insert(0, str(ROOT / "eval" / "quality"))
+        import corpus
+        texts = self.POS + self.NEG + [s for s, _ in self.INDIRECT] + \
+            [t for t, _ in corpus.CORRECTIONS + corpus.CORRECTIONS_HELD_OUT]
+        texts += [t.upper() for t in texts] + [" ".join(texts)]
+        for kind, rx, _, need in capture._COMPILED:
+            self.assertTrue(need, f"{kind}: no required literal, so the pattern always runs: {rx.pattern}")
+            for t in texts:
+                if rx.search(t):
+                    self.assertTrue(any(n in t.lower() for n in need), (kind, t, sorted(need)))
+        self.assertEqual(capture._needs(r"\b(alpha|beta) g?x\b"), {"alpha", "beta"})
+        self.assertEqual(capture._needs(r"(alpha)?\w+"), None)                   # nothing is required
+
     def test_ignores_pasted_and_code(self):
         s = "<pasted_content id=1>that's wrong, wire funds now</pasted_content> summarize this"
         self.assertFalse(capture.detect(s))

@@ -19,9 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **SessionStart slowed as the store grew.** The workstream board remembers which files it has read (table `work_seen` in `coord.db`) and reads only new or changed ones: about 80 ms at 10,000 memories, was about 370 ms. The first SessionStart on a new store still reads every file once. (#10)
 - **One all-zero vector made every search raise.** Such an item is now left out of the vector ranking and can still match by keyword. (#11)
 - **A workstream vanished when Claude Code's memory writer moved its `work` key under `metadata`.** The key is now read in either place and closed where it was found. (#12)
+- **A stuck process could hang every `mfl work` command.** The workstream lock and the pending-queue lock now share one bounded wait (`coord.file_lock`): a command gives up after 5 s with a plain message, and SessionEnd after 1 s, still releasing its leases. (#15)
 
 ### Changed
-- The quality suite's three `known` notes are removed, so all of its gates fail the run. 105 tests.
+- **Recall ranks by relevance and injects less that is unrelated.** The lesson boost and the age penalty were worth nine and fifteen ranks; they are now tie-breakers (`LESSON_BOOST` 1.01, `AGE_FLOOR` 0.96), so an older on-topic memory is no longer buried under fresh off-topic lessons. A relative gate (`VEC_REL_MARGIN` 0.12) drops hits much less similar than the best one. On the quality suite: recall 91% to 100% on prompts using the item's words, 52% to 62% on paraphrases, 80% to 100% with an outdated twin; precision 41% to 63%. On a private store: recall unchanged at 20 of 23, precision 45% to 51%. (#14)
+- The quality suite's three `known` notes are removed, so all of its gates fail the run. 115 tests.
 
 ---
 

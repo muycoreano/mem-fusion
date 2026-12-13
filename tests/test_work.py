@@ -2,11 +2,13 @@
 
 Run: ~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests
 """
+import contextlib
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -258,6 +260,63 @@ class TestWorkKeyUnderMetadata(WorkBase):
         self.path.write_text(self.path.read_text().replace("  work: open\n  type", "  work: closed\n  type"))
         self.assertEqual(work.load("nested-task").status, "closed")
         self.assertEqual(work.all_open(self.con), [])                  # the body's "work: open" is not the key
+
+
+class TestLockWait(WorkBase):
+    """No command, hook or guard call waits without limit for the workstream lock."""
+
+    def held(self):
+        return coord.file_lock(config.COORD_PATH.with_suffix(".lock"), 0)
+
+    def in_time(self, fn, limit=3.0):
+        """Run fn on a thread; its outcome, or 'hung' if it is still waiting after `limit` seconds."""
+        out = []
+        def body():
+            try:
+                out.append(("ok", fn()))
+            except Exception as e:
+                out.append(("raised", e))
+        t = threading.Thread(target=body, daemon=True)
+        t.start()
+        t.join(limit)
+        return out[0] if out else ("hung", None)
+
+    def test_claim_done_and_release_give_up_with_a_plain_message(self):
+        work.claim(self.con, "report-tax", A, 1)
+        with mock.patch.object(work, "LOCK_WAIT", 0.2), self.held():
+            for fn in (lambda con: work.claim(con, "report-tax", B, 2),
+                       lambda con: work.done(con, "report-tax", 1, A, "ok"),
+                       lambda con: work.release(con, "report-tax", 1, A)):
+                def call(fn=fn):
+                    with contextlib.closing(coord.connect()) as con:     # a thread needs its own connection
+                        return fn(con)
+                how, err = self.in_time(call)
+                self.assertEqual(how, "raised")
+                self.assertIsInstance(err, work.WorkError)
+                self.assertIn("another session is updating workstreams", str(err))
+        self.assertEqual(work.load("report-tax").step(1).state, "open")      # nothing half-done
+        work.done(self.con, "report-tax", 1, A, "ok")                         # and it works once the lock is free
+
+    def test_session_end_releases_leases_while_the_lock_is_stuck(self):
+        work.claim(self.con, "report-tax", A, 1)
+        with mock.patch.object(work, "LOCK_WAIT_END", 0.2), self.held():
+            how, _ = self.in_time(lambda: guard.session_end({"session_id": A}))
+        self.assertEqual(how, "ok")
+        self.assertEqual(coord.all_leases(self.con), [])
+
+    def test_cli_reports_it_and_exits_nonzero(self):
+        env = {**os.environ, "MFL_MEMORY_DIR": str(config.MEMORY_DIR), "MFL_COORD": str(config.COORD_PATH),
+               "MFL_DATA_DIR": str(self.tmp), "CLAUDE_CODE_SESSION_ID": A}
+        code = ("import sys, runpy; root = sys.argv[1]; sys.path.insert(0, root)\n"
+                "from mfl import work; work.LOCK_WAIT = 0.2\n"
+                "sys.argv = ['mfl', 'work', 'claim', 'report-tax', '1']\n"
+                "runpy.run_path(root + '/bin/mfl', run_name='__main__')\n")
+        with self.held():
+            r = subprocess.run([sys.executable, "-I", "-c", code, str(ROOT)], env=env, capture_output=True,
+                               text=True, timeout=30)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("another session is updating workstreams", r.stdout + r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
 
 
 class TestGuard(WorkBase):

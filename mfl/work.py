@@ -26,7 +26,6 @@ lose each other's update. Files are replaced atomically, and only if unchanged s
 were read, which catches an edit made outside this module. Text between steps is kept.
 """
 import contextlib
-import fcntl
 import os
 import re
 import sqlite3
@@ -280,17 +279,24 @@ def all_open(con=None) -> list[Workstream]:
     return out
 
 
+LOCK_WAIT = 5.0       # seconds a command waits for another session's update to finish
+LOCK_WAIT_END = 1.0   # SessionEnd has 5 s in all, and must still release its leases afterwards
+
+
+class Busy(WorkError):
+    """The workstream lock is held by another process and did not come free in time."""
+
+
 @contextlib.contextmanager
-def _locked():
+def _locked(wait: float | None = None):
     """One writer at a time across processes, for read-change-write of a workstream and its leases."""
-    lock = config.COORD_PATH.with_suffix(".lock")
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(coord.file_lock(config.COORD_PATH.with_suffix(".lock"),
+                                               LOCK_WAIT if wait is None else wait))
+        except TimeoutError:
+            raise Busy("another session is updating workstreams; try again") from None
         yield
-    finally:
-        os.close(fd)   # closing drops the lock
 
 
 def _one(v: str) -> str:
@@ -438,13 +444,15 @@ def unclaim_all(con, sid: str) -> int:
     for tag in coord.steps_of(con, sid):
         slug, _, num = tag.removeprefix("work:").partition("#")
         try:
-            with _locked():
+            with _locked(LOCK_WAIT_END):
                 ws = load(slug)
                 s = ws.step(int(num))
                 if s.claimed.endswith(f"by {_who(sid)}"):
                     s.claimed = ""
                     _write(ws, ws.render())
                     n += 1
+        except Busy:
+            break                         # a stuck holder: don't wait once per step; the leases still go
         except (WorkError, ValueError, OSError):
             continue
     return n

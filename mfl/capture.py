@@ -6,17 +6,15 @@ Detected corrections become *pending* entries; only a lesson written to
 lessons.md (via the mem-fusion skill) is ever injected as a rule.
 """
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
 import re
 import tempfile
-import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import config
+from . import config, coord
 
 PATTERNS = [
     # Generic correction phrasing.
@@ -77,28 +75,13 @@ def _now() -> str:
 LOCK_WAIT = 5.0   # seconds to wait for another writer: well inside the Stop hook's 10 s limit
 
 
-@contextlib.contextmanager
 def _locked(path: Path):
-    """One writer at a time across processes, for the read-change-write of the queue (as work._locked).
+    """One writer at a time across processes, for the read-change-write of the queue.
 
-    Every session's Stop hook writes this one file. The wait is bounded: a writer that is stuck
-    while holding the lock raises TimeoutError here instead of holding a hook past its time limit.
+    Every session's Stop hook writes this one file. A writer that is stuck while holding the
+    lock makes this raise TimeoutError after LOCK_WAIT instead of holding the hook.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path.with_suffix(".lock"), os.O_RDWR | os.O_CREAT, 0o600)
-    try:
-        give_up = time.monotonic() + LOCK_WAIT
-        while True:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= give_up:
-                    raise TimeoutError(f"{path.name} is locked by another process") from None
-                time.sleep(0.01)
-        yield
-    finally:
-        os.close(fd)   # closing drops the lock
+    return coord.file_lock(path.with_suffix(".lock"), LOCK_WAIT)
 
 
 def _write_all(entries: list[dict], path: Path) -> None:

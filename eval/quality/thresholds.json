@@ -1,21 +1,21 @@
 {
  "recall.lexical": {
-  "min": 0.9
+  "min": 0.99
  },
  "recall.paraphrase": {
-  "min": 0.52
+  "min": 0.61
  },
  "recall.stale": {
-  "min": 0.8
+  "min": 1.0
  },
  "recall.all": {
-  "min": 0.72
+  "min": 0.83
  },
  "recall.mrr": {
-  "min": 0.68
+  "min": 0.87
  },
  "accuracy.precision": {
-  "min": 0.4
+  "min": 0.62
  },
  "accuracy.noise_rate": {
   "max": 0.1

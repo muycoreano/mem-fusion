@@ -56,7 +56,8 @@ class TestCorrectionLifecycle(E2E):
 
         self.s.lessons = [ROLLBACK]          # the agent records the lesson in the same turn
         self.s.write_ledger()
-        status, _ = self.hook("Stop", {"session_id": "one"})
+        log = self.s.transcript("one", ("Edit", {"file_path": str(self.s.ledger_path), "old_string": "", "new_string": "block"}))
+        status, _ = self.hook("Stop", {"session_id": "one", "transcript_path": log})
         self.assertIn("1 correction(s) recorded", status)
         self.assertIn("stored 1 update(s): L-0001", status)
         self.assertEqual(self.mfl("pending").stdout.strip(), "")

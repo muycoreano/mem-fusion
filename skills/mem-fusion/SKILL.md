@@ -23,7 +23,7 @@ The test of the whole system: **the user never has to give the same correction t
 
 - **SessionStart** injects every live lesson rule and lists corrections from earlier sessions that were never recorded.
 - **UserPromptSubmit** injects matching lessons and memories in `<mem-fusion-recall>`. Treat them as leads with an as-of date, not as sources: confirm a fact before stating it. When the prompt reads as a correction, it adds `<mem-fusion-correction>`: record it this turn, or ignore the note if the message is not a correction.
-- **Stop** queues any flagged correction that produced no change to the ledger or the memory files. Clear the queue with `mfl pending resolve <P-id> <L-id>` after recording, or `mfl pending dismiss <P-id>` for a false alarm.
+- **Stop** queues any flagged correction unless this session itself then wrote the ledger or a memory file. A write by another session or by Claude Desktop does not count. Clear the queue with `mfl pending resolve <P-id> <L-id>` after recording, or `mfl pending dismiss <P-id>` for a false alarm.
 
 ## When the user corrects you
 

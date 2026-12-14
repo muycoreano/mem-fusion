@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -275,6 +276,17 @@ class Store:
         ms = (time.perf_counter() - t) * 1000
         keys = [f"lesson:{a}" if a else f"memory:{b}" for a, b in _INJECTED.findall(res["context"])]
         return Reply(keys, res["context"], res["status"], ms)
+
+    def transcript(self, sid: str, *calls: tuple[str, dict]) -> str:
+        """Append tool calls (name, input) to the session's transcript as Claude Code writes them,
+        stamped now. Returns the path, which a Stop payload carries as `transcript_path`."""
+        p = self.root / f"transcript-{sid}.jsonl"
+        now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        with open(p, "a") as f:
+            for name, args in calls:
+                f.write(json.dumps({"type": "assistant", "sessionId": sid, "timestamp": now, "message": {
+                    "role": "assistant", "content": [{"type": "tool_use", "id": "t", "name": name, "input": args}]}}) + "\n")
+        return str(p)
 
     def count(self, sql: str, *args) -> int:
         from contextlib import closing

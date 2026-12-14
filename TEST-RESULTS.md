@@ -50,7 +50,7 @@ The numbers need no Ollama: `eval/quality/vectors.bin` holds the vectors `nomic-
 | Accuracy | Injected items that were expected or an accepted neighbor | 63% | ≥ 62% |
 | | Irrelevant prompts that got an injection | 1 of 10 | ≤ 10% |
 | | Retired or superseded items served | 0 | 0 |
-| | Edits taking effect by the next session (edit, retire, delete, supersede, add, newest first) | 6 of 6 | all |
+| | Edits taking effect by the next session (edit, retire, delete, supersede, add, newest first, newest first when the older is the closer match) | 7 of 7 | all |
 | Learning | Correction detector precision / recall on 140 labeled messages | 99% / 94% | ≥ 97% / ≥ 93% |
 | | The same on the 60 held-out messages the patterns were never tuned on | 96% / 87% | ≥ 90% / ≥ 80% |
 | | Recorded correction recalled by a later, differently worded prompt (12 cases) | 12 of 12 | all |

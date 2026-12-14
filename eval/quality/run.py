@@ -156,6 +156,17 @@ def _freshness(s: Store, notes: list) -> dict:
     q, new, old = corpus.NEWEST_FIRST
     keys = s.ask(q).keys
     out["the newer of two project memories comes first"] = new in keys and (old not in keys or keys.index(new) < keys.index(old))
+
+    # The pair above passes with the age adjustment switched off, because the newer memory is also
+    # the more similar one. In this pair the older one is the closer match.
+    q, new, old = corpus.AGE_DECIDES
+    s.write_memory(*new)
+    s.write_memory(*old)
+    stop()
+    keys = s.ask(q).keys
+    new, old = f"memory:{new[0]}", f"memory:{old[0]}"
+    out["the newer comes first when the older is the closer match"] = \
+        new in keys and old in keys and keys.index(new) < keys.index(old)
     notes += [f"freshness FAILED: {k}" for k, ok in out.items() if not ok]
     return out
 

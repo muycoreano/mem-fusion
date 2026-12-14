@@ -547,6 +547,14 @@ class TestStopJudgesTheSessionsOwnWrites(Base):
         link.symlink_to(self.tmp)
         self.assertRecorded(self.stop(("Edit", {"file_path": str(link / "lessons.md"), "old_string": "a", "new_string": "b"})))
 
+    def test_its_own_shell_command_that_names_the_folder_and_the_file_apart_counts(self):
+        self.corrected()
+        self.assertRecorded(self.stop(("Bash", {"command": f"cd {self.ledger.parent} && cat >> {self.ledger.name} <<'X'\nrule\nX"})))
+
+    def test_a_shell_command_in_the_folder_that_names_another_file_does_not_count(self):
+        self.corrected()
+        self.assertQueued(self.stop(("Bash", {"command": f"cd {self.ledger.parent} && cat >> notes.txt <<'X'\nrule\nX"})))
+
     def test_its_own_shell_command_that_names_the_file_counts(self):
         self.corrected()
         self.assertRecorded(self.stop(("Bash", {"command": f"cat block.md >> '{self.ledger}'"})))

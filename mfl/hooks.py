@@ -116,6 +116,8 @@ def _recorded_by(calls: list, state: dict, ts: float) -> bool:
         return False
     real = {os.path.realpath(p) for p in changed}
     named = {form for p in changed for form in (p, _tilde(p))}   # how a shell command would spell them
+    # ... or its folder and its file name apart: `cd <folder>; ... >> name.md`, or a script that joins them
+    apart = {(d, os.path.basename(p)) for p in changed for d in (os.path.dirname(p), _tilde(os.path.dirname(p)))}
     for at, name, args in calls:
         if at + 0.001 < ts:   # transcript times are cut to the millisecond
             continue
@@ -125,7 +127,8 @@ def _recorded_by(calls: list, state: dict, ts: float) -> bool:
                 return True
         elif name == "Bash":
             cmd = args.get("command")
-            if isinstance(cmd, str) and any(p in cmd for p in named):
+            if isinstance(cmd, str) and (any(p in cmd for p in named)
+                                         or any(d in cmd and name_ in cmd for d, name_ in apart)):
                 return True
         elif name.endswith("memory_record"):   # the mem-fusion MCP tool, called by this session
             return True

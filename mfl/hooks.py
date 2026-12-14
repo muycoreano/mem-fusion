@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 
 from . import capture, config, coord, db, embed, index, search, sources, work
@@ -74,9 +75,64 @@ def _save_state(sid: str, st: dict) -> None:
     os.chmod(p, 0o600)
 
 
-def _written_since(state: dict, ts: float) -> bool:
-    """Was any lesson or memory file written after `ts`? (Stop's scan answers this for free.)"""
-    return any(mtime_ns > ts * 1e9 for mtime_ns, _ in state.values())
+FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+
+
+def _own_calls(transcript: str | None) -> list[tuple[float, str, dict]]:
+    """The session's tool calls from its transcript: [(time, tool name, input)]. Never raises.
+
+    Only lines that hold a tool call are parsed, so a long transcript costs a read, not a parse.
+    A subagent's calls count when they are in this file.
+    """
+    out = []
+    try:
+        with open(transcript, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if '"tool_use"' not in line:
+                    continue
+                try:
+                    d = json.loads(line)
+                    at = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
+                    for b in d["message"]["content"]:
+                        if b.get("type") == "tool_use" and isinstance(b.get("input"), dict):
+                            out.append((at, str(b.get("name")), b["input"]))
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+    except (OSError, TypeError):
+        pass
+    return out
+
+
+def _recorded_by(calls: list, state: dict, ts: float) -> bool:
+    """Did this session write a lesson or memory after `ts`?
+
+    Two things must both hold: a source file changed after `ts` (Stop's scan), and one of the
+    session's own tool calls after `ts` wrote it. File times alone cannot say who wrote: another
+    session, the Desktop server or a scheduled job changes the same files, and counting their
+    writes hid the correction for good.
+    """
+    changed = [p for p, (mtime_ns, _) in state.items() if mtime_ns > ts * 1e9]
+    if not changed:
+        return False
+    real = {os.path.realpath(p) for p in changed}
+    named = {form for p in changed for form in (p, _tilde(p))}   # how a shell command would spell them
+    # ... or its folder and its file name apart: `cd <folder>; ... >> name.md`, or a script that joins them
+    apart = {(d, os.path.basename(p)) for p in changed for d in (os.path.dirname(p), _tilde(os.path.dirname(p)))}
+    for at, name, args in calls:
+        if at + 0.001 < ts:   # transcript times are cut to the millisecond
+            continue
+        if name in FILE_TOOLS:
+            target = args.get("file_path") or args.get("notebook_path")
+            if isinstance(target, str) and os.path.realpath(os.path.expanduser(target)) in real:
+                return True
+        elif name == "Bash":
+            cmd = args.get("command")
+            if isinstance(cmd, str) and (any(p in cmd for p in named)
+                                         or any(d in cmd and name_ in cmd for d, name_ in apart)):
+                return True
+        elif name.endswith("memory_record"):   # the mem-fusion MCP tool, called by this session
+            return True
+    return False
 
 
 def spawn_reindex() -> None:
@@ -323,8 +379,11 @@ def stop(evt: dict) -> dict:
     notes, queued, recorded, kept = [], [], 0, []
     state = sources.scan()
     if flags:
+        calls = None   # the transcript is read once, and only if a source file changed after a correction
         for f in flags:
-            if not _written_since(state, f["ts"]):   # nothing recorded in lessons or memory since the correction
+            if calls is None and any(mtime_ns > f["ts"] * 1e9 for mtime_ns, _ in state.values()):
+                calls = _own_calls(evt.get("transcript_path"))
+            if not _recorded_by(calls or [], state, f["ts"]):   # this session wrote no lesson or memory since the correction
                 try:
                     e = capture.add_pending(f["text"], f["signals"], sid, source="hook")
                 except TimeoutError:                 # the queue is held by a stuck writer: keep the flag for the

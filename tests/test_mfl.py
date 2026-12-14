@@ -52,6 +52,19 @@ def memory(name, text, mtype="feedback", as_of="2026-12-06", status="active"):
                   source_path=f"/x/{name}.md", type=mtype, status=status, as_of=as_of)
 
 
+def transcript(folder: Path, *calls, at: float | None = None, sidechain: bool = False) -> str:
+    """A Claude Code transcript holding these tool calls (name, input), stamped `at` (default: now)."""
+    from datetime import datetime, timezone
+    ts = datetime.fromtimestamp(time.time() if at is None else at, timezone.utc).isoformat(timespec="milliseconds")
+    p = folder / "transcript.jsonl"
+    p.write_text("".join(json.dumps({"type": "assistant", "isSidechain": sidechain, "timestamp": ts.replace("+00:00", "Z"),
+                                     "message": {"role": "assistant", "content": [
+                                         {"type": "text", "text": "ok"},
+                                         {"type": "tool_use", "id": "t", "name": name, "input": args}]}}) + "\n"
+                         for name, args in calls))
+    return str(p)
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -423,7 +436,8 @@ class TestHooks(Base):
     def test_recorded_correction_not_pending(self):
         hooks.prompt_submit({"session_id": "s2", "prompt": "no, that's wrong, the timeout is 30s"})
         config.LESSONS_PATH.write_text("# ledger\n### L-0002 recorded\n")   # Claude recorded it this turn
-        self.assertIn("1 correction(s) recorded", hooks.stop({"session_id": "s2"})["status"])
+        log = transcript(self.tmp, ("Edit", {"file_path": str(config.LESSONS_PATH), "old_string": "a", "new_string": "b"}))
+        self.assertIn("1 correction(s) recorded", hooks.stop({"session_id": "s2", "transcript_path": log})["status"])
         self.assertEqual(capture.load_pending(), [])
 
     def test_hostile_prompt_is_inert(self):
@@ -476,6 +490,128 @@ class TestHooks(Base):
         self.assertTrue(d["systemMessage"].startswith("mem-fusion ▸ recalled"))
         self.assertEqual(d["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
         self.assertIn("<lesson", d["hookSpecificOutput"]["additionalContext"])
+
+
+class TestStopJudgesTheSessionsOwnWrites(Base):
+    """A correction counts as recorded only when this session's own tool calls wrote the ledger or a
+    memory after it. Other sessions, the Desktop server and scheduled jobs write the same files."""
+
+    PROMPT = "no, that's wrong, the timeout is 30s"
+
+    def setUp(self):
+        super().setUp()
+        mock.patch.object(index, "is_stale", lambda con, state=None: False).start()
+        self.addCleanup(mock.patch.stopall)
+        self.ledger, self.note = config.LESSONS_PATH, config.MEMORY_DIR / "timeout.md"
+
+    def corrected(self, sid="a"):
+        hooks.prompt_submit({"session_id": sid, "prompt": self.PROMPT})
+        self.ledger.write_text("# ledger\n### L-0002 · general · something\n")   # the store changes after it
+
+    def stop(self, *calls, sid="a", **kw) -> str:
+        return hooks.stop({"session_id": sid, "transcript_path": transcript(self.tmp, *calls, **kw)})["status"]
+
+    def assertQueued(self, status):
+        self.assertIn("NOT recorded", status)
+        self.assertEqual([e["status"] for e in capture.load_pending()], ["pending"])
+
+    def assertRecorded(self, status):
+        self.assertIn("1 correction(s) recorded", status)
+        self.assertEqual(capture.load_pending(), [])
+
+    def test_a_write_by_something_else_does_not_hide_the_correction(self):
+        self.corrected()
+        self.assertQueued(self.stop(("Read", {"file_path": str(self.ledger)}),
+                                    ("Edit", {"file_path": str(self.tmp / "notes.txt"), "old_string": "a", "new_string": "b"})))
+
+    def test_no_transcript_is_no_evidence(self):
+        self.corrected()
+        self.assertQueued(hooks.stop({"session_id": "a"})["status"])
+
+    def test_an_unreadable_transcript_is_no_evidence(self):
+        self.corrected()
+        self.assertQueued(hooks.stop({"session_id": "a", "transcript_path": str(self.tmp / "gone.jsonl")})["status"])
+
+    def test_its_own_edit_of_the_ledger_counts(self):
+        self.corrected()
+        self.assertRecorded(self.stop(("Edit", {"file_path": str(self.ledger), "old_string": "a", "new_string": "b"})))
+
+    def test_its_own_new_memory_counts(self):
+        hooks.prompt_submit({"session_id": "a", "prompt": self.PROMPT})
+        self.note.write_text("---\nname: timeout\n---\nThe timeout is 30 s.\n")
+        self.assertRecorded(self.stop(("Write", {"file_path": str(self.note), "content": "x"})))
+
+    def test_a_path_written_with_a_tilde_or_through_a_link_counts(self):
+        self.corrected()
+        link = self.tmp / "link"
+        link.symlink_to(self.tmp)
+        self.assertRecorded(self.stop(("Edit", {"file_path": str(link / "lessons.md"), "old_string": "a", "new_string": "b"})))
+
+    def test_its_own_shell_command_that_names_the_folder_and_the_file_apart_counts(self):
+        self.corrected()
+        self.assertRecorded(self.stop(("Bash", {"command": f"cd {self.ledger.parent} && cat >> {self.ledger.name} <<'X'\nrule\nX"})))
+
+    def test_a_shell_command_in_the_folder_that_names_another_file_does_not_count(self):
+        self.corrected()
+        self.assertQueued(self.stop(("Bash", {"command": f"cd {self.ledger.parent} && cat >> notes.txt <<'X'\nrule\nX"})))
+
+    def test_its_own_shell_command_that_names_the_file_counts(self):
+        self.corrected()
+        self.assertRecorded(self.stop(("Bash", {"command": f"cat block.md >> '{self.ledger}'"})))
+
+    def test_its_own_memory_record_tool_call_counts(self):
+        self.corrected()
+        self.assertRecorded(self.stop(("mcp__mem-fusion__memory_record", {"kind": "lesson", "fields": {}})))
+
+    def test_a_write_by_its_subagent_counts(self):
+        self.corrected()
+        self.assertRecorded(self.stop(("Edit", {"file_path": str(self.ledger), "old_string": "a", "new_string": "b"}),
+                                      sidechain=True))
+
+    def test_an_edit_from_before_the_correction_does_not_count(self):
+        log = transcript(self.tmp, ("Edit", {"file_path": str(self.ledger), "old_string": "a", "new_string": "b"}),
+                         at=time.time() - 60)
+        self.corrected()
+        self.assertQueued(hooks.stop({"session_id": "a", "transcript_path": log})["status"])
+
+    def test_an_edit_that_changed_nothing_does_not_count(self):
+        hooks.prompt_submit({"session_id": "a", "prompt": self.PROMPT})   # the ledger is not touched afterwards
+        self.note.write_text("another session's note\n")
+        self.assertQueued(self.stop(("Edit", {"file_path": str(self.ledger), "old_string": "a", "new_string": "b"})))
+
+    def test_recording_through_the_desktop_server_is_another_writer(self):
+        """A chat in Claude Desktop records a lesson in the window. Nothing ties it to this
+        session's correction, so the correction is still queued."""
+        from mfl import mcp
+        self.ledger.write_text("# Lessons ledger\n\nNext id: L-0001\n\n## Lessons\n\n## Review log\n")
+        hooks.prompt_submit({"session_id": "a", "prompt": self.PROMPT})
+        with mock.patch.object(hooks, "spawn_reindex", lambda: None):
+            saved = mcp.memory_record({"kind": "lesson", "fields": {
+                "domain": "general", "title": "Used the wrong timeout", "triggers": "setting the request timeout",
+                "what_went_wrong": "The timeout was set to 60 s.", "root_cause": "It was assumed.",
+                "rule": "The request timeout is 30 s."}})
+        self.assertIn("Saved lesson L-0001", saved)
+        self.assertQueued(self.stop(("Read", {"file_path": str(self.ledger)})))
+
+    def test_a_damaged_transcript_is_read_past(self):
+        self.corrected()
+        log = Path(transcript(self.tmp, ("Edit", {"file_path": str(self.ledger), "old_string": "a", "new_string": "b"})))
+        log.write_text('{"type": "assistant", "tool_use" broken\n[1, "tool_use"]\n{"timestamp": 5, "message": "tool_use"}\n'
+                       '{"timestamp": "never", "message": {"content": [{"type": "tool_use", "name": "Edit", "input": 3}]}}\n'
+                       + log.read_text())
+        self.assertRecorded(hooks.stop({"session_id": "a", "transcript_path": str(log)})["status"])
+
+    def test_each_correction_is_judged_on_its_own(self):
+        hooks.prompt_submit({"session_id": "a", "prompt": "no, that's wrong, the port is 8080"})
+        self.ledger.write_text("# ledger\n### L-0002 · general · the port\n")
+        log = transcript(self.tmp, ("Edit", {"file_path": str(self.ledger), "old_string": "a", "new_string": "b"}))
+        time.sleep(0.02)
+        hooks.prompt_submit({"session_id": "a", "prompt": self.PROMPT})   # a second correction, after that edit
+        self.note.write_text("another session's note\n")
+        status = hooks.stop({"session_id": "a", "transcript_path": log})["status"]
+        self.assertIn("1 correction(s) recorded", status)
+        self.assertIn("1 correction(s) NOT recorded", status)
+        self.assertEqual([e["text"] for e in capture.load_pending()], [self.PROMPT])
 
 
 class TestPendingQueue(Base):

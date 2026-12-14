@@ -21,7 +21,8 @@ It is optional and needs the mem-fusion skill and hooks installed.
 | Notify | One line: score and headline | Desktop notification |
 
 **Metrics** (from `digest.py`, comparable day to day):
-- `prompts_user`: prompts the user typed, out of `prompts` (which also counts scheduled jobs);
+- `prompts_user`: prompts the user typed, out of `prompts` (which also counts scheduled jobs and `injected` prompts: text nobody typed that arrives in a user's session after a reply, such as a background agent's report);
+- `replies_ending_in_question`: replies in the user's sessions whose last character is a question mark. Each sends the user back for a turn; read them and count how many asked for a step that was plainly part of the task;
 - `corrections`: corrections in prompts the user typed (scheduled prompts are never counted);
 - `replies_over_150_words`, `reply_words_median`, and `turns_open`: turns still running, left out of both;
 - `linked_replies_over_100_words`: replies that link to their result and still run long, which usually means the reply restates what the link holds;
@@ -30,7 +31,9 @@ It is optional and needs the mem-fusion skill and hooks installed.
 
 A good criterion names one of these with a target ("replies_over_150_words ≤ 2"), or a check a reader of the transcripts can settle ("no correction about X"). Pick the narrowest metric the change can move: a fix to job prompts is judged by `tool_errors_refused`, not by all tool errors, which include network faults no rule prevents.
 
-Every turn in the digest carries the time it was sent (`at`). An improvement is scored only on turns sent after it was installed, which is the time the previous entry was written, not its date: a run made just after midnight leaves a full day of turns to score that evening. Turns that a resumed or forked session repeats in a second transcript file are counted once.
+Every turn in the digest carries the time it was sent (`at`). An improvement is scored only on turns sent after it was installed, which is the time the previous entry was written, not its date: a run made just after midnight leaves a full day of turns to score that evening. Turns that a resumed or forked session repeats in a second transcript file are counted once. A reply is paired with the prompt its transcript record descends from, so two processes writing one session file do not swap replies, and text injected before a turn has replied (a skill reload, a hand-back) stays inside that turn instead of taking its reply. A prompt typed while a turn is running is stored as a list of text blocks and is read like any other.
+
+When a rule has failed under several wordings while it was in context every time, another wording is not a fix. Say so in the entry, stop editing the rule, and name the check that would enforce it where the reply or action is made (a hook, a test, a gate), even when installing that check is outside what the run may change.
 
 An improvement is also scored only on the kind of turn it governs. A rule about how Claude replies to the user, or one judged by the absence of a correction, is "no data" on a day when `prompts_user` is 0: scheduled jobs running cleanly cannot show that it held, and counting it as met inflates the score. A rule about job prompts is scored on the scheduled turns.
 

@@ -11,7 +11,10 @@ Prints JSON:
 - sessions: per session, the prompts (typed by the user or sent by a scheduled
   job) with the time each was sent (`at`, UTC), Claude's final reply to each,
   flagged corrections and tool errors. A turn that a resumed or forked session
-  repeats in a second file is counted once. A turn still running when the digest
+  repeats in a second file is counted once. Text injected into a turn before it
+  has replied (a skill reload, a hand-back) stays part of that turn; a prompt
+  nobody typed that arrives later in a user's session is marked `injected`. A
+  reply goes to the prompt its record descends from, not to the latest prompt. A turn still running when the digest
   is made is marked `open`: its last text is a progress note, not a final reply,
   so it is left out of the reply-length metrics and counted in `turns_open`.
 Text is trimmed; nothing is written anywhere.
@@ -48,14 +51,14 @@ _REFUSED = re.compile(r"requires approval|requested permissions|was blocked|have
 
 sessions, m = [], dict(sessions=0, prompts=0, prompts_user=0, corrections=0, tool_calls=0, tool_errors=0,
                        tool_errors_refused=0, reply_words_median=0, replies_over_150_words=0,
-                       linked_replies_over_100_words=0, turns_open=0)
+                       linked_replies_over_100_words=0, replies_ending_in_question=0, turns_open=0)
 OPEN_WINDOW = 1800      # seconds: a transcript written this recently and ending mid-tool is still running
 words = []
 seen_turns = set()      # a resumed or forked session repeats earlier turns in a new file: count each once
 for f in sorted(root.glob("*/*.jsonl")):
     if f.stat().st_mtime < since or "scratchpad" in f.parent.name:
         continue
-    turns, cur, errs, calls, mid_tool = [], None, [], 0, False
+    turns, cur, errs, calls, mid_tool, owner = [], None, [], 0, False, {}
     for line in f.open():
         try:
             d = json.loads(line)
@@ -74,33 +77,61 @@ for f in sorted(root.glob("*/*.jsonl")):
         elif d.get("type") == "user":
             mid_tool = isinstance(c, list) and any(
                 isinstance(b, dict) and b.get("type") == "tool_result" for b in c)
-        if d.get("type") == "user" and isinstance(c, str) and not c.lstrip().startswith("<"):
-            text = clean_user_text(c).strip()
+        uid, par = d.get("uuid"), d.get("parentUuid")
+        # Only prompts the user typed can be corrections; scheduled (sdk) prompts and
+        # injected text are instructions, not feedback.
+        human = (d.get("origin") or {}).get("kind") == "human" or d.get("promptSource") == "typed"
+        # A prompt is a string, or, when typed while a turn is running or sent with an
+        # attachment, a list of text blocks; the list form is trusted only when typed.
+        raw = None
+        if d.get("type") == "user":
+            if isinstance(c, str):
+                raw = c
+            elif human and isinstance(c, list) and c and all(
+                    isinstance(b, dict) and b.get("type") == "text" for b in c):
+                raw = "\n".join(b.get("text", "") for b in c)
+        # The turn a record belongs to is the one its parent belongs to. Two processes
+        # writing one session file interleave their lines, so "the latest prompt" is not
+        # always the prompt a reply answers. Records with no known parent fall back to it.
+        mine = owner[par] if par in owner else cur
+        if raw is not None and not raw.lstrip().startswith("<"):
+            text = clean_user_text(raw).strip()
             if not text:
                 continue
-            # Only prompts the user typed can be corrections; scheduled (sdk) prompts and
-            # injected text are instructions, not feedback.
-            human = (d.get("origin") or {}).get("kind") == "human" or d.get("promptSource") == "typed"
-            cur = {"at": ts[:16], "prompt": cut(text, 600), "by": "user" if human else "scheduled",
+            if not human and mine is not None and not mine["reply"]:
+                # Text injected before the turn has replied (a skill reload, a hand-back)
+                # is part of that turn, not a new prompt: the reply stays with the ask.
+                if uid:
+                    owner[uid] = mine
+                continue
+            # A prompt nobody typed is a scheduled job's, unless the session already has a
+            # typed prompt: then it was injected mid-session and its reply goes to the user.
+            by = "user" if human else "injected" if any(t["by"] == "user" for t in turns) else "scheduled"
+            cur = {"at": ts[:16], "prompt": cut(text, 600), "by": by,
                    "correction": is_correction(text) if human else [], "reply": ""}
+            if uid:
+                owner[uid] = cur
             key = (ts, text[:200])
             if ts and key in seen_turns:
                 cur["dup"] = True                       # already counted from another file
             else:
                 seen_turns.add(key)
                 turns.append(cur)
-        elif cur is not None and cur.get("dup"):
+            continue
+        if uid:
+            owner[uid] = mine
+        if mine is not None and mine.get("dup"):
             continue                                    # tool calls and errors of a repeated turn
         elif d.get("type") == "user" and isinstance(c, list):
             for b in c:
-                if b.get("type") == "tool_result" and b.get("is_error"):
+                if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("is_error"):
                     errs.append(cut(str(b.get("content")), 200))
         elif d.get("type") == "assistant" and isinstance(c, list):
             for b in c:
                 if b.get("type") == "tool_use":
                     calls += 1
-                elif b.get("type") == "text" and cur is not None and b.get("text", "").strip():
-                    cur["reply"] = b["text"]            # last text of the turn = final reply
+                elif b.get("type") == "text" and mine is not None and b.get("text", "").strip():
+                    mine["reply"] = b["text"]           # last text of the turn = final reply
     if not turns or turns[0]["prompt"].startswith("SELF-REFLECTION JOB"):   # the job's own runs
         continue
     # The last turn is still running if the file ends mid-tool and was written moments ago;
@@ -118,6 +149,9 @@ for f in sorted(root.glob("*/*.jsonl")):
         m["replies_over_150_words"] += n > 150
         # A reply that links to its result and still runs long is restating what the link holds.
         m["linked_replies_over_100_words"] += n > 100 and "http" in full
+        # A reply that ends by asking sends the user back for a turn; most are a step
+        # the assistant could have taken. Scheduled runs have nobody to ask.
+        m["replies_ending_in_question"] += t["by"] != "scheduled" and full.rstrip().endswith("?")
     m["sessions"] += 1
     m["prompts"] += len(turns)
     # With none typed by the user, the day says nothing about rules for replying to them.

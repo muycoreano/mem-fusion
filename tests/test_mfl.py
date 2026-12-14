@@ -281,7 +281,7 @@ class TestKeywordHitBeyondVectorTopK(Base):
 
     QUERY = "QUERY how long is the token lifetime"
 
-    def build(self, wanted_sim, crowd_sim=0.90, crowd=25):
+    def build(self, wanted_sim, crowd_sim=0.90, crowd=25, extra=(), wanted=None):
         """A store of `crowd` items closer to the query than the wanted one, which alone shares its words."""
         def vec(text):
             # The first word sets the cosine to the query (axis 0); the number after it picks an
@@ -295,7 +295,8 @@ class TestKeywordHitBeyondVectorTopK(Base):
         self.patches[-1].start()                                      # tearDown stops it, newest first
         index.run(con=self.con, records=[memory(f"neighbour-{i}", f"CROWD {i} an unrelated note about gardening")
                                          for i in range(1, crowd + 1)]
-                  + [memory("token-lifetime", "WANTED 0 the token lifetime is fifteen minutes")])
+                  + [memory("token-lifetime", "WANTED 0 the token lifetime is fifteen minutes", **(wanted or {}))]
+                  + list(extra))
 
     def test_judged_on_its_real_similarity(self):
         self.build(wanted_sim=0.85)                                   # above the floor, within the margin of 0.90
@@ -318,10 +319,31 @@ class TestKeywordHitBeyondVectorTopK(Base):
         hits, _ = search.search(self.QUERY, con=self.con)
         self.assertNotIn("memory:token-lifetime", [h.key for h in hits])
 
-    def test_its_score_comes_from_the_keyword_rank_alone(self):
+    def test_it_is_injected_ahead_of_neighbours_that_only_rank_by_vector(self):
+        # 25 neighbours at 0.90 all pass the gate. The wanted item is an old project note: on its
+        # keyword rank alone it tied with the first neighbour when new, and age put it behind three.
+        from datetime import date
+        self.build(wanted_sim=0.85, wanted=dict(mtype="project", as_of="2024-12-06"))
+        hits, _ = search.search(self.QUERY, con=self.con, today=date(2026, 12, 6))
+        self.assertGreater(len(hits), config.MAX_INJECT)
+        self.assertIn("memory:token-lifetime", [h.key for h in hits[: config.MAX_INJECT]])
+
+    def test_its_vector_rank_is_the_first_past_the_top_k_when_it_is_below_them_all(self):
         self.build(wanted_sim=0.85)
         hit = next(h for h in search.search(self.QUERY, con=self.con)[0] if h.key == "memory:token-lifetime")
-        self.assertAlmostEqual(hit.score, 1.0 / config.RRF_K, places=6)      # keyword rank 0, no vector rank
+        self.assertAlmostEqual(hit.score, 1.0 / config.RRF_K + 1.0 / (config.RRF_K + 20), places=6)   # keyword rank 0, vector rank 20
+
+    def test_it_scores_below_a_vector_top_hit_with_a_better_keyword_rank(self):
+        """Two keyword matches: the closer one is in the vector top-k and matches more of the words."""
+        self.build(wanted_sim=0.85, crowd=24, extra=[
+            memory("token-policy", "CROWD 30 how long is the token lifetime policy")])
+        hits, _ = search.search(self.QUERY, con=self.con)
+        by_key = {h.key: h for h in hits}
+        near, late = by_key["memory:token-policy"], by_key["memory:token-lifetime"]
+        self.assertTrue(near.keyword and late.keyword)
+        self.assertAlmostEqual(late.sim, 0.85, places=3)
+        self.assertLess(late.score, near.score)
+        self.assertEqual(hits[0].key, "memory:token-policy")
 
     def test_zero_vector_keyword_hit_has_no_similarity(self):
         self.build(wanted_sim=0.85)

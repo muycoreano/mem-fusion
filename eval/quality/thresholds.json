@@ -74,7 +74,7 @@
   "embedder": "recorded"
  },
  "scale.crowded_recall": {
-  "min": 0.87,
+  "min": 0.97,
   "embedder": "recorded"
  },
  "scale.prompt_p95_ms@1000": {

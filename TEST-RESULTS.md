@@ -56,7 +56,7 @@ The numbers need no Ollama: `eval/quality/vectors.bin` holds the vectors `nomic-
 | | Recorded correction recalled by a later, differently worded prompt (12 cases) | 12 of 12 | all |
 | | Unrecorded correction queued, shown next session, cleared when resolved | 5 of 5 | all |
 | Scale | Recall kept with 1,000 / 10,000 unrelated items | 97.5% / 97.5% | ≥ 97% |
-| | Wanted item still injected with 25 closer neighbours crowding it out of the vector top 20 (30 prompts) | 90% | ≥ 87% |
+| | Wanted item still injected with 25 closer neighbours crowding it out of the vector top 20 (30 prompts) | 100% | ≥ 97% |
 | | Prompt hook p95 at 1,000 / 10,000 items | 9 ms / 26 ms | ≤ 150 / 300 ms |
 | | Stop hook after one edit at 1,000 / 10,000 | 12 ms / 60 ms | ≤ 300 / 900 ms |
 | | SessionStart at 1,000 / 10,000 | 11 ms / 83 ms | ≤ 500 / 200 ms |

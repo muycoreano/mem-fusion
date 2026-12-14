@@ -9,6 +9,7 @@
   mfl pending [list|resolve P L|dismiss P]
   mfl backfill [--since YYYY-MM-DD]  scan past transcripts for unrecorded corrections
   mfl work ls|new|next|claim|done|release|block|steal ...   workstreams and step claims (see `mfl work -h`)
+  mfl mcp                            MCP server over stdin/stdout: memory_rules, memory_recall, memory_record, memory_flag
   mfl hook <SessionStart|UserPromptSubmit|Stop|PreToolUse|SessionEnd>   (used by Claude Code hooks)
 """
 import argparse
@@ -45,6 +46,7 @@ def main():
     p = sub.add_parser("pending"); p.add_argument("action", nargs="?", default="list"); p.add_argument("args", nargs="*")
     p = sub.add_parser("backfill"); p.add_argument("--since", default="")
     p = sub.add_parser("hook"); p.add_argument("event", choices=list(hooks.HANDLERS))
+    sub.add_parser("mcp", help="serve the store to an MCP client over stdin and stdout (Claude Desktop)")
     w = sub.add_parser("work", help="workstreams and step claims")
     w.add_argument("--session", default=os.environ.get("CLAUDE_CODE_SESSION_ID", ""),
                    help="holder id (default: $CLAUDE_CODE_SESSION_ID)")
@@ -67,6 +69,10 @@ def main():
 
     if a.cmd == "work":
         sys.exit(work_cmd(a))
+    if a.cmd == "mcp":
+        from mfl import mcp
+        mcp.serve()
+        return
     if a.cmd == "index":
         res = hooks.locked_index(full=a.full)
         if not a.quiet:

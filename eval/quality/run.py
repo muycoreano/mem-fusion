@@ -433,7 +433,52 @@ def suite_parallel(emb: Embedder, notes: list, procs: int = 12, filler: int = 20
         if queued != procs:
             notes.append(f"pending queue: {procs} sessions each ended with an unrecorded correction, {queued} queued")
 
-        # 6. The write guard with many leases held: right answer, within its budget.
+        # 6. A Desktop chat (one MCP client) writes while Claude Code sessions end. Nothing may be lost
+        #    on either side: first both queue corrections at once, then the chat records lessons and
+        #    memories while each ending session has a new memory file of its own to index.
+        sids = [f"mixed-{i:03d}" for i in range(procs)]
+        pre = finish([_hook(s, url, "UserPromptSubmit", {"session_id": sid, "prompt": f"no, that's wrong: row {i} belongs in table {i}"}, wait=False)
+                      for i, sid in enumerate(sids)])
+        stops, failed, recall_ms = [], 0, []
+        with s.mcp(url) as client:
+            for i, sid in enumerate(sids):
+                stops.append(_hook(s, url, "Stop", {"session_id": sid}, wait=False))
+                failed += client.call("memory_flag", text=f"no, the desktop figure {i} goes in field {i}")[1]
+            post = finish(stops)
+            queued2 = len(capture.load_pending()) - queued
+            stops = []
+            for i in range(procs):
+                s.write_memory(f"code-{i}", "reference", "2026-12-01", f"{harness.FILLER} code note {i}", f"A note a code session saved, number {i}.")
+                stops.append(_hook(s, url, "Stop", {"session_id": f"coder-{i:03d}"}, wait=False))
+                failed += client.call("memory_record", kind="lesson", fields={
+                    "domain": "desktop", "title": f"Desktop lesson {i}", "triggers": f"{harness.FILLER} desktop case {i}",
+                    "what_went_wrong": f"Case {i} was answered from memory.", "root_cause": "Nothing was checked.",
+                    "rule": f"Check case {i} before answering."})[1]
+                failed += client.call("memory_record", kind="memory", fields={
+                    "name": f"desktop-{i}", "description": f"{harness.FILLER} desktop note {i}", "type": "reference",
+                    "body": f"A note recorded from a desktop chat, number {i}."})[1]
+            post += finish(stops)
+            _settle_index(s, url)
+            for i in range(procs):
+                t = time.perf_counter()
+                failed += client.call("memory_recall", query=f"{harness.FILLER} desktop note {i} recorded from a desktop chat")[1]
+                recall_ms.append((time.perf_counter() - t) * 1000)
+        m["parallel.hook_errors"] += _hook_errors(pre, notes)
+        m["parallel.stop_errors"] += _hook_errors(post, notes)
+        with closing(db.connect()) as con:
+            indexed = con.execute("SELECT COUNT(*) FROM items WHERE embedded=1 AND live=1 AND (key LIKE 'memory:desktop-%' "
+                                  "OR key LIKE 'memory:code-%' OR (kind='lesson' AND type='desktop'))").fetchone()[0]
+        blocks = s.ledger_path.read_text().count("- **origin:** desktop")
+        files = len(list(s.memory.glob("desktop-*.md")))
+        m["parallel.mcp_errors"] = failed
+        m["parallel.mcp_lost_writes"] = (2 * procs - queued2) + (procs - blocks) + (procs - files) + (3 * procs - indexed)
+        m["parallel.mcp_recall_p95_ms"] = round(pct(recall_ms, 95), 1)
+        if m["parallel.mcp_lost_writes"] or failed:
+            notes.append(f"desktop and hooks at once ({procs} each): corrections queued {queued2} of {2 * procs}, ledger "
+                         f"blocks {blocks}, desktop files {files}, indexed {indexed} of {3 * procs}, tool errors {failed}")
+        m["parallel.index_faults"] += _index_faults(s, notes, "after desktop writes")
+
+        # 7. The write guard with many leases held: right answer, within its budget.
         with closing(coord.connect()) as con:
             for i in range(20):
                 d = s.root / f"area-{i}"

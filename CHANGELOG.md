@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `mfl/__init__.py` reported version 1.1.0 after 1.2.0 shipped.
-- **A keyword match crowded out by near neighbours is injected.** A keyword hit below the vector top 20 now takes the vector rank its similarity would hold there, and is scored on both ranks; scored on the keyword rank alone it lost every slot to three vector-only neighbours. The suite's crowding scenario goes from 27 to 30 of 30; Corrected-Once with 400 unrelated memories from 8 to 9 of 12. 158 tests. (#22)
+- **A write by another session hid an unrecorded correction.** Stop treated any change to the ledger or the memory folder after a correction as that correction being recorded, so another session, the Desktop server or a scheduled job writing in that window meant it was never queued. Stop now needs one of the session's own tool calls, read from its transcript, to have written the changed file. With a Desktop client recording in the window, 12 of 12 corrections were hidden before and none after; on real transcripts 132 of 136 genuine shell writes are recognized. 174 tests. (#27)
+- **A keyword match crowded out by near neighbours is injected.** A keyword hit below the vector top 20 now takes the vector rank its similarity would hold there, and is scored on both ranks; scored on the keyword rank alone it lost every slot to three vector-only neighbours. The suite's crowding scenario goes from 27 to 30 of 30; Corrected-Once with 400 unrelated memories from 8 to 9 of 12. (#22)
 
 ---
 

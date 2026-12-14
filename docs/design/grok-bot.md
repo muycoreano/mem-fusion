@@ -1,6 +1,6 @@
 # mem-fusion in Grok Bot
 
-Status: proposed 2026-12-13. Nothing here is built. One user, forward-only.
+Status: proposed 2026-12-13, then shelved the same day in favor of Claude Desktop (memory-replica.md §6). Nothing here is built. One user, forward-only.
 
 ## 1. Goal
 

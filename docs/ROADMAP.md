@@ -121,6 +121,8 @@ Score = pain (§2) × chance Anthropic won't solve it (§4) × fit with mem-fusi
 - off-topic injections of 1 or fewer per 20 prompts;
 - false correction flags of 5% or less.
 
+**Version numbers only go forward.** A release takes the next number after the last one shipped, whatever this roadmap called the work beforehand, and a shipped number is never renamed or reused. Shipped so far: 1.1.0 (concurrent sessions) and 1.2.0 (quality suite, recall and detector fixes), both 2026-12-13. The numbers below are the planned order, not reservations.
+
 ### 1.0.3: fix what the research exposed (days)
 
 - **Done (2026-12-12): Stop flagging non-user text as corrections.** The prompt hook runs on any text that comes in as a user turn, including subagent hand-backs (`<agent-message …>`) and system notifications. In the author's own use on 2026-12-10, 3 of 4 pending corrections were subagent reports. Skip prompts that begin with harness frames.
@@ -133,9 +135,9 @@ Score = pain (§2) × chance Anthropic won't solve it (§4) × fit with mem-fusi
   *Measure:* the share of recalled lessons still in context after a forced compaction (test with a synthetic transcript).
 - **Housekeeping:** close issue #3 (it refers to `install.sh`, which 1.0 removed).
 
-### 1.1: one memory everywhere, many sessions at once (in progress)
+### One memory everywhere, many sessions at once (1.1.0 shipped; next step is 1.3)
 
-One user works anywhere, in as many sessions as they like, and memory follows without collisions. Design: [memory-replica.md](design/memory-replica.md). It is built in four releases, and each one is useful alone: 1.1.0 concurrent sessions, 1.1.1 Desktop, 1.1.2 other assistants, 1.1.3 other machines.
+One user works anywhere, in as many sessions as they like, and memory follows without collisions. Design: [memory-replica.md](design/memory-replica.md). It is built in four steps, and each one is useful alone: concurrent sessions (shipped as 1.1.0), Desktop (planned as 1.3), then other assistants and other machines, which take a number when they are built.
 
 1. **Concurrent sessions:** leases on workstream steps, fencing tokens, a PreToolUse deny on resources another session holds, and compare-and-swap memory writes. This comes first because every later step adds writers.
 2. **Desktop chat and Cowork:** `mfl mcp`, a local Desktop Extension, gives them the same store, recall and work board without hooks. It addresses §2 #4, and is dropped piece by piece as Anthropic ships the equivalent.
@@ -144,7 +146,7 @@ One user works anywhere, in as many sessions as they like, and memory follows wi
 
 Sharing memory between different people is a separate design that builds on this one.
 
-### 1.2: enforce at the point of use (weeks)
+### 1.4: enforce at the point of use (weeks)
 
 The top problem is a rule that was in context and still not followed. The fix that users and lesson-reflex point to is to fire the rule at the moment of action.
 
@@ -157,7 +159,7 @@ The top problem is a rule that was in context and still not followed. The fix th
 - **SubagentStart coverage.** Inject the live rules and the lessons matching the subagent's task prompt, with a setting to turn it off for subagents that should start fresh.
 - **Packaging as a Claude Code plugin.** Hooks, skills and `mfl` as one install, with Ollama optional: keyword-only recall works without it and vectors are added when it appears. Adoption is about zero today; install friction is the cheapest thing to fix *(inference)*.
 
-### 1.3: prove it (weeks; can run alongside 1.2)
+### Prove it (benchmark shipped in 1.2.0; the rest runs alongside 1.4)
 
 Every memory tool publishes chat Q&A scores. None publishes whether the agent stopped repeating a corrected mistake.
 
@@ -174,7 +176,7 @@ Every memory tool publishes chat Q&A scores. None publishes whether the agent st
   The output is one Markdown table per week.
 - **Publish the results**, including losses. If native auto memory matches mem-fusion on Corrected-Once, say so and narrow scope.
 
-### 1.4: trust the store (weeks)
+### 1.5: trust the store (weeks)
 
 - **Freshness that knows the subject.**
   - A `ttl_days` field or a `decay: fast` class for fast-changing facts. Recall labels them "stale, recheck", and the audit lists them.

@@ -264,7 +264,50 @@ def suite_scale(emb: Embedder, notes: list, sizes=(0, 1000)) -> dict:
                 lost = [r["q"] for r in rows if set(r["expect"]) - set(r["got"])]
                 notes.append(f"scale {n}: recall {recall} against {base} with no filler; "
                              f"{len(lost)} prompt(s) missing an expected item")
+    m.update(_crowding(emb, notes))
     return m
+
+
+CROWD_PER_PROMPT = 25      # more than search's vector top-k of 20
+CROWD_AHEAD = 0.02         # how much closer to the prompt than the wanted item each crowding item is
+
+
+def _crowding(emb: Embedder, notes: list) -> dict:
+    """A wanted item pushed out of the vector top-k by near neighbours must still be injected.
+
+    The filler above has hashed vectors, which sit far from every prompt and never crowd the
+    vector ranking; a real store's near neighbours do. Here, for every labeled prompt whose one
+    wanted item also matches it by keyword, 25 memories are added a little closer to the prompt
+    than that item, with no word in common with any prompt. Recall is then measured again.
+    """
+    with Store(emb) as s:
+        s.index()
+        picked = []
+        for item in corpus.QUERIES:
+            if len(item["expect"]) != 1:
+                continue
+            hits, _ = search.search(item["q"], gate=False)
+            hit = next((h for h in hits if h.key == item["expect"][0]), None)
+            if hit and hit.keyword and hit.sim is not None and item["expect"][0] in s.ask(item["q"]).keys:
+                picked.append((item, hit.sim))
+        for n, (item, sim) in enumerate(picked):
+            emb.crowd(n, item["q"], min(sim + CROWD_AHEAD, 0.999))
+            for i in range(CROWD_PER_PROMPT):
+                s.write_memory(f"crowd-{n:02d}-{i:02d}", "feedback", "2026-11-01", f"{harness.CROWD} {n} {i} w{n}x{i}",
+                               f"w{n}y{i} w{n}z{i}")
+        s.index()
+        ranks, kept = [], 0
+        for item, sim in picked:
+            hits, _ = search.search(item["q"], gate=False)
+            by_vector = sorted((h for h in hits if h.sim is not None), key=lambda h: -h.sim)
+            ranks.append(next((i for i, h in enumerate(by_vector) if h.key == item["expect"][0]), 99))
+            got = item["expect"][0] in s.ask(item["q"]).keys
+            kept += got
+            if not got:
+                notes.append(f"crowding: {item['q']!r} lost {item['expect'][0]} (similarity {sim:.2f})")
+    return {"scale.crowded_prompts": len(picked),
+            "scale.crowded_out_of_top_k": sum(r >= 20 for r in ranks),
+            "scale.crowded_recall": _ratio(kept, len(picked))}
 
 
 # ── parallel ──────────────────────────────────────────────────────────────

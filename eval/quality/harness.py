@@ -31,6 +31,7 @@ import corpus  # noqa: E402
 
 VECTORS = HERE / "vectors.bin"
 FILLER = "zzfill"          # filler text starts with this word and always gets a token-hash vector
+CROWD = "zzcrowd"          # crowding text: "zzcrowd <n> ..." gets a vector at a set similarity to prompt n (Embedder.crowd)
 _TOKEN = re.compile(r"[a-z0-9]+")
 _real_embed = embed.embed   # kept before any patch
 
@@ -91,6 +92,26 @@ class Embedder:
         self.mode = mode
         self.vecs = load_vectors() if mode == "recorded" else {}
         self.missing: list[str] = []
+        self.crowds: dict[int, tuple[list[float], float]] = {}
+
+    def crowd(self, n: int, prompt: str, sim: float) -> None:
+        """Text that starts "zzcrowd <n> " will get a vector whose cosine to `prompt` is exactly `sim`.
+
+        Search ranks by cosine to the prompt and by nothing else in the vector, so an item placed
+        this way crowds the ranking exactly as a real near neighbour at that similarity would.
+        """
+        q = self([prompt], query=True)[0]
+        norm = math.sqrt(sum(x * x for x in q)) or 1.0
+        self.crowds[n] = ([x / norm for x in q], sim)
+
+    def _crowd_vec(self, bare: str) -> list[float]:
+        q, sim = self.crowds[int(bare.split()[1])]
+        u = token_vec(bare)                                  # which way it differs from the prompt: arbitrary
+        dot = sum(a * b for a, b in zip(u, q))
+        u = [a - dot * b for a, b in zip(u, q)]              # the part of it at right angles to the prompt
+        norm = math.sqrt(sum(x * x for x in u)) or 1.0
+        side = math.sqrt(max(0.0, 1.0 - sim * sim)) / norm
+        return [sim * b + side * a for a, b in zip(u, q)]
 
     def one(self, prefixed: str) -> list[float] | None:
         """The vector for one already-prefixed text, or None when it has to come from Ollama."""
@@ -98,6 +119,8 @@ class Embedder:
         for p in (config.DOC_PREFIX, config.QUERY_PREFIX):
             if prefixed.startswith(p):
                 bare = prefixed[len(p):]
+        if bare.startswith(CROWD):
+            return self._crowd_vec(bare)
         if self.mode != "ollama" and bare.startswith(FILLER):
             return token_vec(bare)
         if self.mode != "recorded":

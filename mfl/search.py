@@ -1,6 +1,7 @@
 """Hybrid retrieval: vector (cosine) + FTS5 keyword, fused by reciprocal rank.
 
-Only live items are eligible: retired or superseded entries are never returned.
+A keyword hit is judged on its real similarity even when it ranks below the vector
+top-k. Only live items are eligible: retired or superseded entries are never returned.
 Volatile memory types lose a little rank with age, enough to put the newer of two
 items on one topic first. A relevance gate keeps junk out of the prompt: an item
 needs high vector similarity, or a keyword hit plus moderate similarity, and must
@@ -80,6 +81,15 @@ def search(query: str, *, con=None, k: int = 20, timeout: float | None = None,
         rows = con.execute("SELECT rowid FROM fts_items WHERE fts_items MATCH ? ORDER BY bm25(fts_items) LIMIT ?",
                            (fq, k)).fetchall()
         kw_rank = {r["rowid"]: i for i, r in enumerate(rows)}
+
+    # A keyword hit outside the vector top-k has no similarity yet, and the gate needs one. On a
+    # large store near neighbours push the wanted item out of the top-k, so read its similarity
+    # directly. It stays out of vec_rank: its score comes from the keyword rank alone.
+    late = [rid for rid in kw_rank if rid not in sims] if qv else []
+    if late:
+        rows = con.execute("SELECT rowid, vec_distance_cosine(embedding, ?) AS distance FROM vec_items "
+                           f"WHERE rowid IN ({','.join('?' * len(late))})", (db.pack(qv[0]), *late)).fetchall()
+        sims.update({r["rowid"]: 1.0 - r["distance"] for r in rows if r["distance"] is not None})
 
     rids = set(vec_rank) | set(kw_rank)
     if not rids:

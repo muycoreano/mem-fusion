@@ -275,6 +275,65 @@ class TestIndexAndSearch(Base):
         self.assertEqual(stat.S_IMODE(os.stat(config.DB_PATH).st_mode), 0o600)
 
 
+class TestKeywordHitBeyondVectorTopK(Base):
+    """On a large store the wanted item can rank below the vector top-k, pushed out by near
+    neighbours. If it matches by keyword it must still be judged on its real similarity."""
+
+    QUERY = "QUERY how long is the token lifetime"
+
+    def build(self, wanted_sim, crowd_sim=0.90, crowd=25):
+        """A store of `crowd` items closer to the query than the wanted one, which alone shares its words."""
+        def vec(text):
+            # The first word sets the cosine to the query (axis 0); the number after it picks an
+            # axis of its own, so the items are not copies of each other.
+            kind, n = text.split()[0], int(text.split()[1]) if text.split()[1].isdigit() else 0
+            cos = {"QUERY": 1.0, "CROWD": crowd_sim, "WANTED": wanted_sim}[kind]
+            v = [0.0] * config.VECTOR_DIM
+            v[0], v[1 + n] = cos, math.sqrt(1.0 - cos * cos)
+            return v
+        self.patches.append(mock.patch.object(embed, "embed", lambda texts, *, query, timeout: [vec(t) for t in texts]))
+        self.patches[-1].start()                                      # tearDown stops it, newest first
+        index.run(con=self.con, records=[memory(f"neighbour-{i}", f"CROWD {i} an unrelated note about gardening")
+                                         for i in range(1, crowd + 1)]
+                  + [memory("token-lifetime", "WANTED 0 the token lifetime is fifteen minutes")])
+
+    def test_judged_on_its_real_similarity(self):
+        self.build(wanted_sim=0.85)                                   # above the floor, within the margin of 0.90
+        hits, _ = search.search(self.QUERY, con=self.con)
+        hit = next((h for h in hits if h.key == "memory:token-lifetime"), None)
+        self.assertIsNotNone(hit, "a keyword hit ranked below the vector top 20 was dropped")
+        self.assertAlmostEqual(hit.sim, 0.85, places=3)
+        self.assertTrue(hit.keyword)
+        top = search.search(self.QUERY, con=self.con, gate=False)[0]
+        self.assertAlmostEqual(next(h for h in top if h.key == "memory:token-lifetime").sim, 0.85, places=3)
+
+    def test_still_dropped_below_the_floor(self):
+        self.build(wanted_sim=0.15)                                   # the test floor is 0.2
+        with mock.patch.object(config, "VEC_REL_MARGIN", 1.0):        # so only the floor can drop it
+            hits, _ = search.search(self.QUERY, con=self.con)
+        self.assertNotIn("memory:token-lifetime", [h.key for h in hits])
+
+    def test_still_dropped_outside_the_relative_margin(self):
+        self.build(wanted_sim=0.60)                                   # above the floor, 0.30 behind the best hit
+        hits, _ = search.search(self.QUERY, con=self.con)
+        self.assertNotIn("memory:token-lifetime", [h.key for h in hits])
+
+    def test_its_score_comes_from_the_keyword_rank_alone(self):
+        self.build(wanted_sim=0.85)
+        hit = next(h for h in search.search(self.QUERY, con=self.con)[0] if h.key == "memory:token-lifetime")
+        self.assertAlmostEqual(hit.score, 1.0 / config.RRF_K, places=6)      # keyword rank 0, no vector rank
+
+    def test_zero_vector_keyword_hit_has_no_similarity(self):
+        self.build(wanted_sim=0.85)
+        rid = self.con.execute("SELECT rid FROM items WHERE key='memory:token-lifetime'").fetchone()[0]
+        self.con.execute("DELETE FROM vec_items WHERE rowid=?", (rid,))
+        self.con.execute("INSERT INTO vec_items(rowid, embedding) VALUES(?,?)", (rid, db.pack([0.0] * config.VECTOR_DIM)))
+        self.con.commit()
+        self.assertNotIn("memory:token-lifetime", [h.key for h in search.search(self.QUERY, con=self.con)[0]])
+        hit = next(h for h in search.search(self.QUERY, con=self.con, gate=False)[0] if h.key == "memory:token-lifetime")
+        self.assertIsNone(hit.sim)
+
+
 class TestZeroVector(Base):
     """An all-zero vector has no cosine distance (sqlite-vec gives NULL); one must not break search."""
 

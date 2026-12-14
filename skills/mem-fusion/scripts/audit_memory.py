@@ -51,7 +51,7 @@ RECHECK_AFTER_DAYS = 180    # a lesson whose as_of is this old: confirm it still
 REVIEW_EVERY_DAYS = 35
 LESSON_FIELDS = ("date", "as_of", "status", "seen", "triggers", "what_went_wrong",
                  "root_cause", "rule", "rule_home", "superseded_by")
-LESSON_OPTIONAL = ("open_item",)
+LESSON_OPTIONAL = ("open_item", "origin")   # origin: where it was recorded, when not in Claude Code
 LESSON_STATUSES = ("active", "promoted", "retired")
 TRIGGERS_MAX = 3
 TRIGGER_MAX_WORDS = 8

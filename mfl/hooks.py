@@ -143,7 +143,9 @@ WORK_HINT = ("Before writing anything a step touches, claim it: `{bin} work next
              "handoff note. A write to something another session holds is blocked.")
 
 
-def _session_start(con, sid=None) -> dict:
+def _session_start(con, sid=None, desktop=False) -> dict:
+    """`desktop` is the same text for a chat with no hooks and no shell (mfl mcp): the pending
+    corrections as a count, since it cannot run the commands that resolve them, and no board."""
     t0 = time.monotonic()   # budgets count from hook start, so a slow model load can't push us past the timeout
     prune_sessions()
     warmed = embed.warm()
@@ -175,13 +177,16 @@ def _session_start(con, sid=None) -> dict:
         if n_rules > len(body):
             out.append(f"({n_rules - len(body)} older rules are not listed here; they are recalled on prompts "
                        "that match them.)")
-    if pend:
+    if pend and desktop:
+        out.append(f"{len(pend)} correction(s) from earlier sessions are waiting to be recorded as lessons. "
+                   "They are resolved in a Claude Code session.")
+    elif pend:
         out.append(f"{len(pend)} correction(s) from earlier sessions were never recorded as lessons. "
                    "When convenient, load the mem-fusion skill, record or dismiss each, then run "
                    f"`{_tilde(MFL_BIN)} pending resolve <P-id> <L-id>` or `... dismiss <P-id>`:")
         for e in pend[:5]:
             out.append(f'- {e["id"]} {e["ts"][:10]} [{",".join(e["signals"])}] "{_esc(e["text"][:200])}"')
-    board = _board(sid)
+    board = [] if desktop else _board(sid)
     if board:
         out.append("Open workstreams (work that spans sessions; claim a step before working on it, "
                    f"see `{_tilde(MFL_BIN)} work ls`):")
@@ -195,6 +200,30 @@ def _session_start(con, sid=None) -> dict:
 
 
 # ── UserPromptSubmit ──────────────────────────────────────────────────────
+def recall_lines(hits) -> list[str]:
+    """Hits as the tags a prompt is given, in order, until the character cap. Bodies are escaped:
+    an item is data, and must not be able to close its tag or open another."""
+    lines, used = [], 0
+    for h in hits:
+        body = h.body if len(h.body) <= 700 else h.body[:700] + " …"
+        if h.kind == "lesson":
+            tag = (f'<lesson id="{h.key.split(":", 1)[1]}" domain="{_esc(h.type)}" as_of="{h.as_of}" '
+                   f'src="{_esc(_home(h.source_path))}">{_esc(h.title)}: {_esc(body)}</lesson>')
+        else:
+            tag = (f'<memory name="{_esc(h.key.split(":", 1)[1])}" type="{_esc(h.type)}" as_of="{h.as_of}" '
+                   f'src="{_esc(_home(h.source_path))}">{_esc(body)}</memory>')
+        if used + len(tag) > config.MAX_INJECT_CHARS:
+            break
+        lines.append(tag); used += len(tag)
+    return lines
+
+
+def recall_block(lines: list[str]) -> str:
+    return ("<mem-fusion-recall>\nPast lessons and memories that match this prompt. "
+            "They are leads with an as-of date, not sources: confirm any fact before stating it.\n"
+            + "\n".join(lines) + "\n</mem-fusion-recall>")
+
+
 def prompt_submit(evt: dict) -> dict:
     t0 = time.perf_counter()
     prompt = evt.get("prompt") or ""
@@ -226,19 +255,9 @@ def prompt_submit(evt: dict) -> dict:
         seen = set(st.get("seen", []))
         already = sum(1 for h in hits if h.key in seen)
         hits = [h for h in hits if h.key not in seen][: config.MAX_INJECT]
-        lines, used = [], 0
-        for h in hits:
-            body = h.body if len(h.body) <= 700 else h.body[:700] + " …"
-            if h.kind == "lesson":
-                tag = (f'<lesson id="{h.key.split(":", 1)[1]}" domain="{_esc(h.type)}" as_of="{h.as_of}" '
-                       f'src="{_esc(_home(h.source_path))}">{_esc(h.title)}: {_esc(body)}</lesson>')
-            else:
-                tag = (f'<memory name="{_esc(h.key.split(":", 1)[1])}" type="{_esc(h.type)}" as_of="{h.as_of}" '
-                       f'src="{_esc(_home(h.source_path))}">{_esc(body)}</memory>')
-            if used + len(tag) > config.MAX_INJECT_CHARS:
-                break
-            lines.append(tag); used += len(tag); seen.add(h.key)
+        lines = recall_lines(hits)
         n_inj = len(lines)
+        seen.update(h.key for h in hits[:n_inj])
         wslugs = [h.key.split(":", 1)[1] for h in hits[:n_inj]
                   if h.kind == "memory" and h.type == "project" and work._marked_open(h.source_path)]
         if wslugs:
@@ -247,9 +266,7 @@ def prompt_submit(evt: dict) -> dict:
                 lines.append("<mem-fusion-work>" + " | ".join(_esc(b) for b in board) + " "
                              + WORK_HINT.format(bin=_tilde(MFL_BIN)) + "</mem-fusion-work>")
         if lines:
-            parts.insert(0, "<mem-fusion-recall>\nPast lessons and memories that match this prompt. "
-                            "They are leads with an as-of date, not sources: confirm any fact before stating it.\n"
-                            + "\n".join(lines) + "\n</mem-fusion-recall>")
+            parts.insert(0, recall_block(lines))
         st["seen"] = sorted(seen)
         log.info("prompt sid=%s vec=%s hits=%s injected=%s signals=%s", sid[:8], info["vector"],
                  len(hits), n_inj, signals)

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [1.2.0] — 2026-12-13
+
+Quality and recall. A test suite that gates every change, and the recall and detection fixes it led to. Built by two sessions, an engineer and a reviewing architect, through GitHub issues and pull requests.
+
 ### Added
 - **Quality suite (`eval/quality/`):** one scorecard for recall, accuracy, learning, scale and parallel sessions on a labeled, invented corpus, replaying recorded `nomic-embed-text` vectors so it needs no Ollama. `thresholds.json` gates each number; `tests/test_quality.py` and `tests/test_e2e.py` run it and the CLI end to end (90 tests), and CI runs both on macOS and Linux for every pull request. Its first run found two defects, tracked as `known` in the thresholds: unrecorded corrections are lost when sessions end together, and SessionStart slows as the store grows.
 - `skills/mem-fusion-dev/`: architect and engineer roles for developing mem-fusion in two sessions, coordinated through a workstream and a worktree per task.
@@ -20,11 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **One all-zero vector made every search raise.** Such an item is now left out of the vector ranking and can still match by keyword. (#11)
 - **A workstream vanished when Claude Code's memory writer moved its `work` key under `metadata`.** The key is now read in either place and closed where it was found. (#12)
 - **A stuck process could hang every `mfl work` command.** The workstream lock and the pending-queue lock now share one bounded wait (`coord.file_lock`): a command gives up after 5 s with a plain message, and SessionEnd after 1 s, still releasing its leases. (#15)
+- **Recall fell as the store grew.** A memory that matched the prompt by keyword but ranked below the vector top 20 had no similarity, so the relevance gate always dropped it. Its similarity is now read directly. On the Corrected-Once store with 2,000 unrelated memories the prompt hook injects the right correction in 9 of 12 cases, up from 5; the suite's new crowding scenario goes from 0 to 27 of 30. (#19)
 
 ### Changed
 - **Recall ranks by relevance and injects less that is unrelated.** The lesson boost and the age penalty were worth nine and fifteen ranks; they are now tie-breakers (`LESSON_BOOST` 1.01, `AGE_FLOOR` 0.96), so an older on-topic memory is no longer buried under fresh off-topic lessons. A relative gate (`VEC_REL_MARGIN` 0.12) drops hits much less similar than the best one. On the quality suite: recall 91% to 100% on prompts using the item's words, 52% to 62% on paraphrases, 80% to 100% with an outdated twin; precision 41% to 63%. On a private store: recall unchanged at 20 of 23, precision 45% to 51%. (#14)
 - **The correction detector catches indirect and polite corrections** ("please use the template next time", "that was passing before your change", "the staging bucket, not production"). Sixteen new kinds, and two guards: a pattern can be told to ignore questions, or words the user is relaying from someone else. On 60 labeled messages written before the change and never tuned on, recall went from 7% to 87% and precision from 50% to 96%; on 229 real messages the flag rate went from 13% to 14%, both new flags genuine. (#16)
-- The quality suite's three `known` notes are removed, so all of its gates fail the run. 118 tests.
+- The quality suite's three `known` notes are removed, so all of its gates fail the run.
+- The suite's freshness check now fails when the age adjustment is switched off; the old pair passed either way. 124 tests. (#20)
 
 ---
 

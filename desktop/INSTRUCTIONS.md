@@ -1,0 +1,1 @@
+At the start of every chat, call `memory_rules`. Before answering anything that depends on my preferences, history or past corrections, call `memory_recall`. When I correct you, record it with `memory_record`.

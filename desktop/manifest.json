@@ -1,0 +1,35 @@
+{
+  "manifest_version": "0.3",
+  "name": "mem-fusion",
+  "display_name": "mem-fusion memory",
+  "version": "__VERSION__",
+  "description": "Long-term memory shared with Claude Code: your rules, recall, and recording of corrections.",
+  "long_description": "Gives a chat the memory that mem-fusion keeps for Claude Code on this computer: the rules learned from past corrections, recall of lessons and memories that match a question, and recording of new ones. Everything stays in local files and a local index; nothing is sent anywhere. It runs the mem-fusion checkout it was built from, so build it on the computer where it is installed.",
+  "author": {
+    "name": "mem-fusion",
+    "url": "https://github.com/muycoreano/mem-fusion"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/muycoreano/mem-fusion"
+  },
+  "license": "MIT",
+  "keywords": ["memory", "recall", "lessons"],
+  "server": {
+    "type": "python",
+    "entry_point": "server/main.py",
+    "mcp_config": {
+      "command": "__PYTHON__",
+      "args": ["-I", "__MFL__", "mcp"]
+    }
+  },
+  "tools": [
+    {"name": "memory_rules", "description": "The live rules from past corrections; called once at the start of a chat."},
+    {"name": "memory_recall", "description": "Lessons and memories that match a question."},
+    {"name": "memory_record", "description": "Save a new lesson or memory. It only creates; nothing is edited or deleted."},
+    {"name": "memory_flag", "description": "Queue a correction to be written up later."}
+  ],
+  "compatibility": {
+    "platforms": ["darwin", "linux"]
+  }
+}

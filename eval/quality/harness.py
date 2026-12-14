@@ -10,6 +10,7 @@ import math
 import os
 import random
 import re
+import select
 import shutil
 import struct
 import subprocess
@@ -301,6 +302,77 @@ class Store:
             p.stdin.write(stdin)
         p.stdin.close()
         return p
+
+    def mcp(self, ollama_url: str, **kw) -> "McpClient":
+        return McpClient(self, ollama_url, **kw)
+
+
+class McpClient:
+    """`bin/mfl mcp` on a store, driven over its stdin and stdout as an MCP client would.
+
+    `version` is the protocol revision the client speaks: a handshake revision opens with
+    `initialize`; "2026-07-28" has no handshake and names itself in every request.
+    """
+    STATELESS = "2026-07-28"
+
+    def __init__(self, store: "Store", ollama_url: str, version: str = "2025-11-25", handshake: bool = True,
+                 cmd: list[str] | None = None):
+        self.version, self._id = version, 0
+        self.p = subprocess.Popen(cmd or [sys.executable, "-I", str(ROOT / "bin/mfl"), "mcp"], env=store.env(ollama_url),
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+        if handshake and version != self.STATELESS:
+            self.request("initialize", {"protocolVersion": version, "capabilities": {},
+                                        "clientInfo": {"name": "quality-suite", "version": "0"}})
+            self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    def send(self, msg) -> None:
+        self.p.stdin.write((msg if isinstance(msg, str) else json.dumps(msg)).encode() + b"\n")
+
+    def recv(self, timeout: float = 60) -> dict:
+        """The next line the server wrote; every line on stdout must be one JSON-RPC message."""
+        if not select.select([self.p.stdout], [], [], timeout)[0]:
+            raise TimeoutError("the MCP server did not answer")
+        line = self.p.stdout.readline()
+        if not line:
+            raise EOFError(f"the MCP server exited: {self.p.stderr.read().decode()[-500:]}")
+        msg = json.loads(line)
+        assert msg.get("jsonrpc") == "2.0", line
+        return msg
+
+    def request(self, method: str, params: dict | None = None) -> dict:
+        """Send one request and return the whole reply (`result` or `error`)."""
+        self._id += 1
+        params = dict(params or {})
+        if self.version == self.STATELESS:
+            params["_meta"] = {"io.modelcontextprotocol/protocolVersion": self.version,
+                               "io.modelcontextprotocol/clientCapabilities": {}}
+        self.send({"jsonrpc": "2.0", "id": self._id, "method": method} | ({"params": params} if params else {}))
+        reply = self.recv()
+        assert reply.get("id") == self._id, reply
+        return reply
+
+    def call(self, tool: str, **arguments) -> tuple[str, bool]:
+        """Call a tool: (its text, whether it reported an error)."""
+        res = self.request("tools/call", {"name": tool, "arguments": arguments})["result"]
+        return res["content"][0]["text"], res["isError"]
+
+    def close(self) -> int:
+        """Close stdin, as a client does to stop the server; returns its exit code."""
+        self.p.stdin.close()
+        try:
+            code = self.p.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+            code = self.p.wait()
+        self.p.stdout.close()
+        self.p.stderr.close()
+        return code
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
 
 class Reply:

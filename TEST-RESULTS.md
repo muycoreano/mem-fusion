@@ -65,6 +65,8 @@ The numbers need no Ollama: `eval/quality/vectors.bin` holds the vectors `nomic-
 | | 12 sessions each claim and finish their own step: lost updates | 0 | 0 |
 | | Index runs and hooks from 12 processes while files change: crashes, bad rows, hook errors | 0 / 0 / 0 | 0 |
 | | 12 sessions end together, each with an unrecorded correction: lost | 0 | 0 |
+| | One MCP client (`mfl mcp`) flags 12 corrections and records 12 lessons and 12 memories while 24 sessions end: tool errors, lost writes | 0 / 0 | 0 |
+| | `memory_recall` over stdio after those writes, p95 | 7 ms | not gated |
 | | Write guard with 20 leases held: wrong answers, p95 | 0, 0.9 ms | 0, ≤ 30 ms |
 
 Timings are in-process on an Apple M1 Max and exclude the embedder (about 90 ms per prompt).

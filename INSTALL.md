@@ -132,6 +132,28 @@ $EDITOR .git/info/privacy-terms
 
 Any staged line that matches a term blocks the commit. The gate also blocks when no term list exists. Tests: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests` (hermetic, no Ollama needed).
 
+## Claude Desktop
+
+Optional. Claude Desktop chat has no hooks, so it reaches the store through four tools served by `bin/mfl mcp`: `memory_rules`, `memory_recall`, `memory_record` and `memory_flag`. Do steps 1 to 5 first. The hooks in step 6 are not needed for Desktop.
+
+1. **Build the extension** on the computer where Claude Desktop runs:
+
+   ```bash
+   python3 ~/code/mem-fusion/desktop/build.py
+   ```
+
+   It writes `desktop/dist/mem-fusion.mcpb`, a small package that tells Desktop to run this checkout's `bin/mfl mcp` with the venv's Python. Those two paths are written into the package, so build it again if you move the checkout or the venv. The file is not signed.
+
+2. **Install it.** Open `desktop/dist/mem-fusion.mcpb` with Claude Desktop. If opening the file does nothing, use Settings > Extensions > Advanced settings > Install Extension… and pick the file.
+
+3. **Tell Claude to use it.** Copy the text of `desktop/INSTRUCTIONS.md` into Settings > Instructions for Claude. Without it, a chat calls the tools only when it thinks of it.
+
+4. **Check it from a chat.** Start a new chat and ask "What are my memory rules?". Claude should ask to use `memory_rules` and answer with the rules from your ledger. Then ask about something you know is in a memory: it should call `memory_recall`. Each call writes a line to `~/.local/share/mem-fusion/logs/mfl.log` (`session_start …` and `recall …`). If the tools are missing, restart Claude Desktop and look at its own log for the extension (on macOS, `~/Library/Logs/Claude/`).
+
+5. **Keep approval on for `memory_record`.** When Desktop asks whether to allow a tool, "always allow" is fine for `memory_rules` and `memory_recall`, which only read. Leave `memory_record` and `memory_flag` on ask-each-time: a lesson recorded in a chat becomes a rule in every Claude Code session, so a document or web page that talked a chat into recording one would reach further than that chat. The prompt shows you the rule before it is saved.
+
+What a chat records is in Claude Code on its next prompt, and the other way round. A chat can add lessons and memories but cannot edit or delete them; do that in Claude Code.
+
 ## Troubleshooting
 
 | Symptom | Fix |
@@ -144,4 +166,4 @@ Any staged line that matches a term blocks the commit. The gate also blocks when
 
 ## Uninstall
 
-Remove the three `mfl hook` entries from `~/.claude/settings.json`, then `rm ~/.claude/skills/mem-fusion` and `rm -rf ~/.local/share/mem-fusion ~/code/mem-fusion`. Optionally run `ollama rm nomic-embed-text`. Your memory files and your ledger (`~/.claude/mem-fusion/lessons.md`) are left in place; delete them only if you want your lessons gone.
+Remove the mem-fusion extension in Claude Desktop (Settings > Extensions) and its text from Instructions for Claude, if you installed them. Remove the three `mfl hook` entries from `~/.claude/settings.json`, then `rm ~/.claude/skills/mem-fusion` and `rm -rf ~/.local/share/mem-fusion ~/code/mem-fusion`. Optionally run `ollama rm nomic-embed-text`. Your memory files and your ledger (`~/.claude/mem-fusion/lessons.md`) are left in place; delete them only if you want your lessons gone.

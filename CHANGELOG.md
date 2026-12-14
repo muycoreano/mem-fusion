@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`mfl mcp`: Claude Desktop chat on the same store.** A local MCP server, standard library only, with four tools: `memory_rules` (what SessionStart injects), `memory_recall` (what the prompt hook injects, same gate), `memory_record` (a new lesson or memory; it only creates, and refuses anything the audit parser would not read back exactly) and `memory_flag` (queue a correction). What a chat records is recalled in Claude Code on the next prompt, and the other way round. Answers both generations of the protocol. (#23)
+- **`desktop/`: the Desktop Extension package.** `desktop/build.py` writes `mem-fusion.mcpb` for this machine; `desktop/INSTRUCTIONS.md` is the text for Settings > Instructions for Claude; `INSTALL.md` has the steps. Not yet observed in Claude Desktop itself. (#24)
+
+### Fixed
+- `mfl/__init__.py` reported version 1.1.0 after 1.2.0 shipped.
+
 ---
 
 ## [1.2.0] — 2026-12-13

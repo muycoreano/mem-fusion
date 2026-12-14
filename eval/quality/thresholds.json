@@ -122,6 +122,12 @@
  "parallel.stop_errors": {
   "max": 0
  },
+ "parallel.mcp_errors": {
+  "max": 0
+ },
+ "parallel.mcp_lost_writes": {
+  "max": 0
+ },
  "parallel.guard_wrong": {
   "max": 0
  },

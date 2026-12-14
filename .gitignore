@@ -5,3 +5,4 @@ __pycache__/
 *.jsonl
 *.local.*
 *.local
+desktop/dist/

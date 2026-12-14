@@ -84,12 +84,18 @@ def search(query: str, *, con=None, k: int = 20, timeout: float | None = None,
 
     # A keyword hit outside the vector top-k has no similarity yet, and the gate needs one. On a
     # large store near neighbours push the wanted item out of the top-k, so read its similarity
-    # directly. It stays out of vec_rank: its score comes from the keyword rank alone.
+    # directly. Its vector rank is the place that similarity would take in the top-k: the first
+    # rank past the list when it is below them all. Scored on its keyword rank alone it lost
+    # every slot to three neighbours that had only a vector rank.
     late = [rid for rid in kw_rank if rid not in sims] if qv else []
     if late:
         rows = con.execute("SELECT rowid, vec_distance_cosine(embedding, ?) AS distance FROM vec_items "
                            f"WHERE rowid IN ({','.join('?' * len(late))})", (db.pack(qv[0]), *late)).fetchall()
-        sims.update({r["rowid"]: 1.0 - r["distance"] for r in rows if r["distance"] is not None})
+        top = list(sims.values())
+        for r in rows:
+            if r["distance"] is not None:
+                sims[r["rowid"]] = sim = 1.0 - r["distance"]
+                vec_rank[r["rowid"]] = sum(s > sim for s in top)
 
     rids = set(vec_rank) | set(kw_rank)
     if not rids:

@@ -208,6 +208,18 @@ QUERIES = [
 # (older item first) the newer of two live project memories on one topic must rank first
 NEWEST_FIRST = ("when is the search cluster migration", "memory:search-migration-plan", "memory:search-migration-plan-old")
 
+# Two project memories that are about equally relevant to the prompt, the older one slightly more
+# so: it ranks first on relevance, and only the age adjustment puts the newer one ahead of it.
+# (prompt, newer, older), each memory as write_memory fields. Written into the store by the
+# freshness scenario, so they are not part of the recall corpus.
+AGE_DECIDES = (
+    "what is the plan for the billing export job",
+    ("billing-export-plan", "project", "2026-12-01", "Billing export job plan",
+     "The billing export job runs hourly from the primary database since the autumn change."),
+    ("billing-export-plan-first", "project", "2025-03-01", "Billing export job plan",
+     "The plan for the billing export job: it runs nightly from the reporting replica."),
+)
+
 # Messages labeled by whether a person would call them a correction, a repeated instruction or
 # a standing rule (True), or ordinary work (False). Written to be varied, not to fit the detector.
 CORRECTIONS = [

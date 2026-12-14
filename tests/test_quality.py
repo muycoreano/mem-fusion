@@ -66,6 +66,10 @@ class TestGateCanFail(unittest.TestCase):
         with mock.patch.object(config, "VEC_REL_MARGIN", 1.0):
             self.assertIn("accuracy.precision", self.failed("accuracy"))
 
+    def test_a_switched_off_age_adjustment_is_caught(self):
+        with mock.patch.object(config, "AGE_FLOOR", 1.0):
+            self.assertIn("accuracy.freshness", self.failed("accuracy"))
+
     def test_out_of_scale_rank_adjustments_are_caught(self):
         with mock.patch.object(config, "LESSON_BOOST", 1.15), mock.patch.object(config, "AGE_FLOOR", 0.0):
             self.assertIn("recall.mrr", self.failed("recall"))

@@ -268,6 +268,8 @@ A lease is only as strong as the store behind it. One `coord.db` on one machine 
 
 ## 8. Other assistants (G5)
 
+This section is about a guest contributing facts. Making a guest itself stop repeating corrected mistakes is a separate design: [grok-bot.md](grok-bot.md).
+
 Guests can't run code on the home machine and can't be authenticated, so everything they send is quarantined until the user decides.
 
 ### 8.1 Layout and identity

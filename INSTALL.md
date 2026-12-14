@@ -150,6 +150,8 @@ Optional. Claude Desktop chat has no hooks, so it reaches the store through four
 
 4. **Check it from a chat.** Start a new chat and ask "What are my memory rules?". Claude should ask to use `memory_rules` and answer with the rules from your ledger. Then ask about something you know is in a memory: it should call `memory_recall`. Each call writes a line to `~/.local/share/mem-fusion/logs/mfl.log` (`session_start …` and `recall …`). If the tools are missing, restart Claude Desktop and look at its own log for the extension (on macOS, `~/Library/Logs/Claude/`).
 
+5. **Keep approval on for `memory_record`.** When Desktop asks whether to allow a tool, "always allow" is fine for `memory_rules` and `memory_recall`, which only read. Leave `memory_record` and `memory_flag` on ask-each-time: a lesson recorded in a chat becomes a rule in every Claude Code session, so a document or web page that talked a chat into recording one would reach further than that chat. The prompt shows you the rule before it is saved.
+
 What a chat records is in Claude Code on its next prompt, and the other way round. A chat can add lessons and memories but cannot edit or delete them; do that in Claude Code.
 
 ## Troubleshooting

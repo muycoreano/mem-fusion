@@ -27,7 +27,8 @@ It is optional and needs the mem-fusion skill and hooks installed.
 - `replies_over_150_words`, `reply_words_median`, and `turns_open`: turns still running, left out of both;
 - `linked_replies_over_100_words`: replies that link to their result and still run long, which usually means the reply restates what the link holds;
 - `tool_errors`, and `tool_errors_refused`: the share that were permission refusals, each a lost turn in an unattended run that a better-worded job prompt avoids;
-- `audit_errors`, `audit_warnings`, `lessons_recurring` across the store.
+- `audit_errors`, `audit_warnings`, `lessons_recurring` across the store;
+- `memories_appended`: memory files with a dated section or bullet newer than their own `as_of`. Sessions tend to add "- <date>: ..." notes at the bottom while the summary at the top still states the old fact, and the next session acts on the summary. Each one is named in the findings; fix it by rewriting the lines the note overrules and moving `as_of`, not by deleting the note.
 
 A good criterion names one of these with a target ("replies_over_150_words ≤ 2"), or a check a reader of the transcripts can settle ("no correction about X"). Pick the narrowest metric the change can move: a fix to job prompts is judged by `tool_errors_refused`, not by all tool errors, which include network faults no rule prevents.
 

@@ -118,6 +118,7 @@ Every path and threshold is in `mfl/config.py`, and each can be overridden with 
 | `MFL_COORD` | `coord.db` under `MFL_DATA_DIR` (claims; safe to delete, which releases them all) |
 | `MFL_LEASE_TTL` | `1200` s; a claim lapses this long after its session's last write or Bash call |
 | `MFL_NODE` | `home`; this machine's name in claim lines |
+| `MFL_NO_REEXEC` | unset; set to `1` to stop `bin/mfl` restarting itself under `~/.local/share/mem-fusion/venv`, for an install that uses another interpreter |
 | `MFL_GUARD_TOOLS` | extra MCP write tools for the guard, as JSON: `{"server__tool": ["id_param", "doc_param"]}` |
 
 ## 9. Contributors: privacy gate

@@ -88,10 +88,18 @@ class TestPackage(E2E):
         self.assertFalse((self.s.root / "out").exists())
 
 
+class TestTheBuiltManifestNamesItsSurface(unittest.TestCase):
+    def test_the_server_is_started_with_the_desktop_role(self):
+        manifest = build.manifest_for(Path(sys.executable))
+        self.assertEqual(manifest["server"]["mcp_config"]["env"], {"MFL_ROLE": "desktop"})
+        self.assertEqual(build.manifest_errors(manifest), [])
+
+
 class TestNothingMachineSpecificIsCommitted(unittest.TestCase):
     def test_the_template_and_instructions_hold_no_paths(self):
         template = json.loads((ROOT / "desktop/manifest.json").read_text())
-        self.assertEqual(template["server"]["mcp_config"], {"command": "__PYTHON__", "args": ["-I", "__MFL__", "mcp"]})
+        self.assertEqual(template["server"]["mcp_config"], {"command": "__PYTHON__", "args": ["-I", "__MFL__", "mcp"],
+                                                            "env": {"MFL_ROLE": "desktop"}})
         for name in ("manifest.json", "INSTRUCTIONS.md", "server/main.py"):
             text = (ROOT / "desktop" / name).read_text()
             self.assertNotIn(str(Path.home()), text)

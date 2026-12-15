@@ -328,9 +328,10 @@ class McpClient:
     STATELESS = "2026-07-28"
 
     def __init__(self, store: "Store", ollama_url: str, version: str = "2025-11-25", handshake: bool = True,
-                 cmd: list[str] | None = None):
+                 cmd: list[str] | None = None, env: dict | None = None):
         self.version, self._id = version, 0
-        self.p = subprocess.Popen(cmd or [sys.executable, "-I", str(ROOT / "bin/mfl"), "mcp"], env=store.env(ollama_url),
+        self.p = subprocess.Popen(cmd or [sys.executable, "-I", str(ROOT / "bin/mfl"), "mcp"],
+                                  env=store.env(ollama_url) | (env or {}),
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         if handshake and version != self.STATELESS:
             self.request("initialize", {"protocolVersion": version, "capabilities": {},

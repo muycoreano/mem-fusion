@@ -443,7 +443,7 @@ def suite_parallel(emb: Embedder, notes: list, procs: int = 12, filler: int = 20
         pre = finish([_hook(s, url, "UserPromptSubmit", {"session_id": sid, "prompt": f"no, that's wrong: row {i} belongs in table {i}"}, wait=False)
                       for i, sid in enumerate(sids)])
         stops, failed, recall_ms = [], 0, []
-        with s.mcp(url) as client:
+        with s.mcp(url, env={"MFL_ROLE": "desktop"}) as client:
             for i, sid in enumerate(sids):
                 failed += client.call("memory_flag", text=f"no, the desktop figure {i} goes in field {i}")[1]
                 failed += client.call("memory_record", kind="lesson", fields={

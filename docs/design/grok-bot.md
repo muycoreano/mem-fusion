@@ -161,11 +161,12 @@ The first check is run by the user by hand: it takes two conversations per case 
 
 ## 9. Semantic recall on the bot (2026-12-15)
 
-Recall on the first Grok Bot install was keyword-only because no embedding model was set up there. The embedder stays Ollama with `nomic-embed-text`, so vectors and the tuned relevance gates are the same on every machine. Two gaps are specific to a computer like the bot's, and issue #35 closes them:
+Recall on the first Grok Bot install was keyword-only because no embedding model runs there. A fix that started Ollama from `mfl` was briefed (issue #35) and withdrawn the same day at the user's direction, for a smaller one: **the agent does the semantic step itself.**
 
-- **Nothing keeps the server running.** A cloud computer or container has no service manager for it, so vectors are off after each restart. With `MFL_OLLAMA_BIN` set, `mfl mcp` and `mfl index` start `ollama serve` on loopback when it is not answering. Hooks never start anything, and `mfl` never stops a server.
-- **The status did not say why.** It now tells "server not reachable" from "model not pulled".
+In Claude Code recall runs in a hook, before the model sees the prompt and without its help, so meaning has to be matched by an embedding model. On the bot there is no hook: the agent is the one calling `memory_recall`, and it can reword. The standing rule in [INSTALL.md](../../INSTALL.md#grok-bot) now has it search three times, once with the user's words and twice with the topic reworded in plain nouns and verbs. No code and nothing to install. Lessons do not depend on this at all while the ledger is small, since `memory_rules` returns every live rule.
 
-Rejected: an embedder inside the `mfl` process (a new dependency, slow to load per hook, different vectors), a remote embeddings API (memory would leave the machine), and pulling the model automatically.
+On the home store with the embedding server unreachable, a loose phrasing ("you are being too wordy") returned nothing and a reworded one returned matches. How much recall the three searches recover has not been measured on the bot.
 
-Still to be shown on the bot itself: that Ollama installs and runs there, and what memory it takes.
+Ollama stays optional there: with it, recall is the same hybrid as at home.
+
+Limits: a note that shares no word with any of the three phrasings is missed, and the rule costs three tool calls where one would do.

@@ -20,7 +20,8 @@
     "entry_point": "server/main.py",
     "mcp_config": {
       "command": "__PYTHON__",
-      "args": ["-I", "__MFL__", "mcp"]
+      "args": ["-I", "__MFL__", "mcp"],
+      "env": {"MFL_ROLE": "desktop"}
     }
   },
   "tools": [

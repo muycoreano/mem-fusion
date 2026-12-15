@@ -95,6 +95,23 @@ class Refused(Exception):
     """A tool call that cannot be done as asked; the message is the tool's result, with isError."""
 
 
+# ── who is calling ────────────────────────────────────────────────────────
+ROLE_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
+
+
+def role() -> str:
+    """The surface this server works for: MFL_ROLE from its environment, `mcp` when unset.
+
+    It is stamped on what the tools write and named in the log. Whoever installed the server sets
+    it; a tool call cannot, because the caller is a model that reads documents.
+    """
+    value = os.environ.get("MFL_ROLE", "mcp")
+    if not ROLE_RE.fullmatch(value):
+        raise ValueError("mfl mcp: MFL_ROLE must be 1 to 32 lowercase letters, digits or hyphens, starting with a "
+                         "letter or digit (for example desktop or grokbot). Unset it to use mcp.")
+    return value
+
+
 # ── tools ─────────────────────────────────────────────────────────────────
 def memory_rules(args: dict) -> str:
     with closing(db.connect()) as con:
@@ -118,7 +135,7 @@ def memory_flag(args: dict) -> str:
     text = _text(args, "text")
     signals = capture.detect(text) or ["flagged"]
     try:
-        entry = capture.add_pending(text, signals, "desktop", source="desktop")
+        entry = capture.add_pending(text, signals, role(), source=role())
     except TimeoutError:
         raise Refused("The correction queue is busy; nothing was queued. Try again.") from None
     return f"Queued as {entry['id']} for review." if entry else "Already queued; nothing added."
@@ -152,7 +169,7 @@ def _record_memory(fields: dict) -> str:
                       f"{audit.DESCRIPTION_MAX_CHARS}.")
     if not body:
         raise Refused("body is empty.")
-    text = (f"---\nname: {name}\ndescription: {description}\nmetadata:\n  type: {mtype}\n  origin: desktop\n"
+    text = (f"---\nname: {name}\ndescription: {description}\nmetadata:\n  type: {mtype}\n  origin: {role()}\n"
             f"  modified: {date.today().isoformat()}\n---\n\n{body}\n")
     front, parsed_body, _ = audit.split_frontmatter(text)   # what the audit and the index will read back
     if (not front or front.get("name") != name or front.get("description") != description
@@ -182,7 +199,7 @@ def _record_lesson(fields: dict) -> str:
              "triggers": given["triggers"], "what_went_wrong": given["what_went_wrong"],
              "root_cause": given["root_cause"], "rule": given["rule"],
              "rule_home": given.get("rule_home") or "the ledger only (not promoted)",
-             "superseded_by": "none", "origin": "desktop"}
+             "superseded_by": "none", "origin": role()}
     ledger = config.LESSONS_PATH
     if not ledger.exists():
         raise Refused("There is no lessons ledger on this machine; nothing was saved.")
@@ -303,6 +320,7 @@ def call_tool(params: dict) -> dict:
         raise RpcError(INVALID_PARAMS, f"Unknown tool: {name}")
     if not isinstance(args, dict):
         raise RpcError(INVALID_PARAMS, "arguments must be an object")
+    t0 = time.perf_counter()
     try:
         text, failed = HANDLERS[name](args), False
     except Refused as e:
@@ -311,6 +329,9 @@ def call_tool(params: dict) -> dict:
     except Exception as e:   # a broken store is the tool's answer, never the end of the server
         log.exception("tool %s failed", name)
         text, failed = f"mem-fusion could not do this: {type(e).__name__}. See the mem-fusion log.", True
+    # One line per call, and the only record of use on a surface with no hooks. Never what was
+    # asked or recorded: the log is not the store.
+    log.info("call tool=%s role=%s failed=%s ms=%.0f", name, role(), failed, (time.perf_counter() - t0) * 1000)
     return {"content": [{"type": "text", "text": text}], "isError": failed}
 
 
@@ -373,6 +394,10 @@ def answer(line: str) -> dict | None:
 def serve(stdin=None, stdout=None) -> None:
     """Answer requests until stdin closes. Only protocol messages reach stdout: anything else a
     library prints goes to stderr, where the client logs it."""
+    try:
+        role()
+    except ValueError as e:   # a mistyped role would be stamped on every record: stop before answering
+        raise SystemExit(str(e)) from None
     stdin = stdin or sys.stdin.buffer
     out = stdout or sys.stdout.buffer
     if stdout is None:

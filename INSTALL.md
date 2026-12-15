@@ -149,7 +149,7 @@ Optional. Claude Desktop chat has no hooks, so it reaches the store through four
 
 3. **Tell Claude to use it.** Copy the text of `desktop/INSTRUCTIONS.md` into Settings > Instructions for Claude. Without it, a chat calls the tools only when it thinks of it.
 
-4. **Check it from a chat.** Start a new chat and ask "What are my memory rules?". Claude should ask to use `memory_rules` and answer with the rules from your ledger. Then ask about something you know is in a memory: it should call `memory_recall`. Each call writes a line to `~/.local/share/mem-fusion/logs/mfl.log` (`session_start …` and `recall …`). If the tools are missing, restart Claude Desktop and look at its own log for the extension (on macOS, `~/Library/Logs/Claude/`).
+4. **Check it from a chat.** Start a new chat and ask "What are my memory rules?". Claude should ask to use `memory_rules` and answer with the rules from your ledger. Then ask about something you know is in a memory: it should call `memory_recall`. Each call writes a line to `~/.local/share/mem-fusion/logs/mfl.log` that names the tool and the surface: `call tool=memory_rules role=desktop failed=False ms=…`. The line never holds the question or what was recorded. If the tools are missing, restart Claude Desktop and look at its own log for the extension (on macOS, `~/Library/Logs/Claude/`).
 
 5. **Keep approval on for `memory_record`.** When Desktop asks whether to allow a tool, "always allow" is fine for `memory_rules` and `memory_recall`, which only read. Leave `memory_record` and `memory_flag` on ask-each-time: a lesson recorded in a chat becomes a rule in every Claude Code session, so a document or web page that talked a chat into recording one would reach further than that chat. The prompt shows you the rule before it is saved.
 
@@ -176,6 +176,9 @@ Optional. Reported working by a live run on a Grok Bot computer on 2026-12-14 wi
    | `MFL_MEMORY_DIR` | `/home/<user>/mem-fusion/memory` |
    | `MFL_DATA_DIR` | `/home/<user>/.local/share/mem-fusion` |
    | `MFL_NODE` | a name for this computer, e.g. `grokbot` |
+   | `MFL_ROLE` | a name for the bot, e.g. `grokbot`: lowercase letters, digits and hyphens, 32 at most |
+
+   `MFL_ROLE` is stamped as the `origin` of every lesson, memory and queued correction the server writes, and named in its log. Without it the server stamps `mcp`; with a value outside that form it refuses to start.
 
    Use full paths. A custom server applies to every bot on the account, and they all share the one computer, so they share this store; the locks that cover parallel Claude Code sessions cover them too.
 
@@ -194,12 +197,12 @@ Optional. Reported working by a live run on a Grok Bot computer on 2026-12-14 wi
 
    Set the same `MFL_*` values for the routine as for the server.
 
-5. **Check it.** In a new conversation ask "What are my memory rules?": the bot should call `memory_rules`. Correct it once, see `Saved` with a lesson id, then raise the same situation in another conversation, worded differently.
+5. **Check it.** In a new conversation ask "What are my memory rules?": the bot should call `memory_rules`, and `~/.local/share/mem-fusion/logs/mfl.log` gains a line `call tool=memory_rules role=grokbot failed=False ms=…`. One such line is written per tool call, so counting them shows how often the standing rule is followed. Correct it once, see `Saved` with a lesson id, then raise the same situation in another conversation, worded differently.
 
 Limits today, tracked in issue #30:
 
-- Nothing forces the bot to call the tools, and the log does not yet say which bot made a call, so how often the rule is followed cannot be measured.
-- Lessons and memories recorded here are stamped `origin: desktop`.
+- Nothing forces the bot to call the tools. The log shows the calls it did make, not the ones it should have.
+- Every bot on the account runs the same server, so they share one `MFL_ROLE`: the log cannot tell one bot from another.
 - Corrections are not detected from the bot's transcripts: a correction the bot neither records nor flags is lost.
 - Workstream claims are not offered as tools.
 - On Linux, 11 of the 174 tests were reported failing, traced to the Stop hook's check of whether a correction was recorded (file times there are coarser than the clock it compares with). Grok Bot does not use that hook.

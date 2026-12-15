@@ -1,6 +1,6 @@
 # mem-fusion in Grok Bot
 
-Status: proposed 2026-12-13, then shelved the same day in favor of Claude Desktop (memory-replica.md §6). Nothing here is built. One user, forward-only.
+Status: proposed 2026-12-13, then shelved the same day in favor of Claude Desktop (memory-replica.md §6). On 2026-12-14 a live run on a Grok Bot computer answered the probe in §2 and showed that `mfl mcp`, built for Desktop, already serves a bot (issue #30): step 2 below works today through MCP with no Grok-specific code, and the steps are in [INSTALL.md](../../INSTALL.md#grok-bot). Step 1 was skipped. What would make Grok Bot a supported surface is listed in issue #30 and is not scheduled. One user, forward-only.
 
 ## 1. Goal
 
@@ -27,12 +27,25 @@ Grok Bot is xAI's stand-alone, always-on agent (beta since August 2026), not the
 | Google Drive connector | With the optional write scope can "create and write files" | xAI docs (for Grok connectors) |
 | Hooks (code that runs on every prompt whatever the model does) | None found | |
 
-None of the Grok Bot rows comes from xAI's own documentation, which the search did not reach. **Still to establish, by a one-hour probe on the bot itself:**
+None of the Grok Bot rows comes from xAI's own documentation, which the search did not reach. **To establish, by a one-hour probe on the bot itself** (answers below the list):
 
 1. A file written in one conversation is there in the next, and in a routine.
 2. Python 3.12 and `sqlite-vec` install from the terminal. Whether a small embedding model can run there (it decides keyword-only or full recall).
 3. Where standing instructions live, whether they apply to every conversation and routine, and their size limit.
 4. Whether a skill can be written as text, or only recorded.
+
+**Probe answers** (reported from a live run, 2026-12-14, issue #30; not observed by this project):
+
+| Question | Answer |
+|---|---|
+| 1. Files persist | Yes |
+| 2. Python and `sqlite-vec` | Both work (Python 3.13.5, sqlite-vec 0.1.9). An embedding model was not set up, so recall there is keyword-only |
+| 3. Standing instructions | Kept in the bot's behavior memory. Size limit not reported |
+| 4. Skills | Text files, shared by every bot on the account |
+| MCP (not asked in the probe) | A local stdio server is accepted as a custom MCP server and applies to all of the user's bots. `mfl mcp` ran with only `MFL_*` variables set and all four tools worked |
+| Tests on the bot's Linux computer | 163 of 174 pass; the 11 failures are in the Stop hook's check, from coarse file times |
+
+This reverses "CLI first, MCP if needed" in step 2: the bot uses the MCP tools, and `mfl rules` is wanted only for routines that do not load the server.
 
 ## 3. The constraint that shapes everything
 

@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **`mfl mcp`: Claude Desktop chat on the same store.** A local MCP server, standard library only, with four tools: `memory_rules` (what SessionStart injects), `memory_recall` (what the prompt hook injects, same gate), `memory_record` (a new lesson or memory; it only creates, and refuses anything the audit parser would not read back exactly) and `memory_flag` (queue a correction). What a chat records is recalled in Claude Code on the next prompt, and the other way round. Answers both generations of the protocol. (#23)
 - **`desktop/`: the Desktop Extension package.** `desktop/build.py` writes `mem-fusion.mcpb` for this machine; `desktop/INSTRUCTIONS.md` is the text for Settings > Instructions for Claude; `INSTALL.md` has the steps. Not yet observed in Claude Desktop itself. (#24)
+- **Install steps for Grok Bot.** `INSTALL.md` has a Grok Bot section: `mfl mcp` as a custom stdio MCP server on the bot's computer, a standing rule in place of hooks, a nightly index and audit, and the limits. Reported working by a live run on 2026-12-14; not tested by this project. `docs/design/grok-bot.md` records the probe answers. (#30)
 
 ### Fixed
 - `mfl/__init__.py` reported version 1.1.0 after 1.2.0 shipped.

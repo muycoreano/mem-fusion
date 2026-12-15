@@ -96,6 +96,7 @@ def guard_tools() -> dict:
     except (ValueError, TypeError, AttributeError):
         return GUARD_TOOLS
 
+FILE_TIME_SLACK = 0.02        # seconds a file's time may trail the clock: some systems stamp files from a coarser one
 SESSION_STATE_DAYS = 30       # per-session state files older than this are deleted
 PENDING_KEEP_DAYS = 180       # resolved and dismissed pending entries older than this are dropped
 LOG_MAX_BYTES = 1_000_000     # mfl.log rotates at this size, keeping 3 old files

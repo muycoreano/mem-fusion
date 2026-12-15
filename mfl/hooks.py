@@ -103,6 +103,16 @@ def _own_calls(transcript: str | None) -> list[tuple[float, str, dict]]:
     return out
 
 
+def _changed_since(mtime_ns: int, ts: float) -> bool:
+    """Was a file with this time written after clock time `ts`?
+
+    Some systems stamp files from a coarser clock than time.time(), so a file written just after
+    `ts` can carry a time just before it. The slack cannot hide a correction by itself: counting
+    it as recorded also needs one of the session's own tool calls after `ts`.
+    """
+    return mtime_ns > (ts - config.FILE_TIME_SLACK) * 1e9
+
+
 def _recorded_by(calls: list, state: dict, ts: float) -> bool:
     """Did this session write a lesson or memory after `ts`?
 
@@ -111,7 +121,7 @@ def _recorded_by(calls: list, state: dict, ts: float) -> bool:
     session, the Desktop server or a scheduled job changes the same files, and counting their
     writes hid the correction for good.
     """
-    changed = [p for p, (mtime_ns, _) in state.items() if mtime_ns > ts * 1e9]
+    changed = [p for p, (mtime_ns, _) in state.items() if _changed_since(mtime_ns, ts)]
     if not changed:
         return False
     real = {os.path.realpath(p) for p in changed}
@@ -381,7 +391,7 @@ def stop(evt: dict) -> dict:
     if flags:
         calls = None   # the transcript is read once, and only if a source file changed after a correction
         for f in flags:
-            if calls is None and any(mtime_ns > f["ts"] * 1e9 for mtime_ns, _ in state.values()):
+            if calls is None and any(_changed_since(mtime_ns, f["ts"]) for mtime_ns, _ in state.values()):
                 calls = _own_calls(evt.get("transcript_path"))
             if not _recorded_by(calls or [], state, f["ts"]):   # this session wrote no lesson or memory since the correction
                 try:

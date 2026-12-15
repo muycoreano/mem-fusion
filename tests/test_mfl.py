@@ -574,8 +574,30 @@ class TestStopJudgesTheSessionsOwnWrites(Base):
         self.corrected()
         self.assertQueued(hooks.stop({"session_id": "a", "transcript_path": log})["status"])
 
+    def own_edit_with_file_time(self, offset: float) -> str:
+        """Corrected, then its own edit of the ledger, whose file time is set `offset` seconds from the correction's."""
+        self.corrected()
+        ts = hooks._load_state("a")["flags"][0]["ts"]
+        os.utime(self.ledger, ns=(int((ts + offset) * 1e9),) * 2)
+        return self.stop(("Edit", {"file_path": str(self.ledger), "old_string": "a", "new_string": "b"}))
+
+    def test_a_file_time_just_before_the_correction_counts(self):
+        """Some systems stamp files from a coarser clock than time.time(): a write made just after
+        the correction can carry a time a few milliseconds before it."""
+        self.assertRecorded(self.own_edit_with_file_time(-0.005))
+
+    def test_a_file_time_a_second_before_the_correction_does_not_count(self):
+        self.assertQueued(self.own_edit_with_file_time(-1.0))
+
+    def test_a_coarse_file_time_from_another_writer_still_queues(self):
+        self.corrected()
+        ts = hooks._load_state("a")["flags"][0]["ts"]
+        os.utime(self.ledger, ns=(int((ts - 0.005) * 1e9),) * 2)
+        self.assertQueued(self.stop(("Read", {"file_path": str(self.ledger)})))
+
     def test_an_edit_that_changed_nothing_does_not_count(self):
-        hooks.prompt_submit({"session_id": "a", "prompt": self.PROMPT})   # the ledger is not touched afterwards
+        os.utime(self.ledger, (time.time() - 5,) * 2)                     # the ledger was last written well before,
+        hooks.prompt_submit({"session_id": "a", "prompt": self.PROMPT})   # and is not touched afterwards
         self.note.write_text("another session's note\n")
         self.assertQueued(self.stop(("Edit", {"file_path": str(self.ledger), "old_string": "a", "new_string": "b"})))
 

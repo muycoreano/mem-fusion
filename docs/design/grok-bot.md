@@ -158,3 +158,14 @@ The first check is run by the user by hand: it takes two conversations per case 
 - Third-party guides to Grok Bot (not xAI documentation): https://flaviocopes.com/grok-bot/ , https://continuumcode.ai/guides/what-is-grok-bot/ , https://aireiter.com/blog/grok-bot-review-persistent-agent
 - Cursor community forum, "Grok bot remote mcp support" (secondary): https://forum.cursor.com/t/grok-bot-remote-mcp-support/177375
 - TechCrunch, "xAI adds a memory feature to Grok" (2025-04-16): https://techcrunch.com/2025/04/16/xai-adds-a-memory-feature-to-grok
+
+## 9. Semantic recall on the bot (2026-12-15)
+
+Recall on the first Grok Bot install was keyword-only because no embedding model was set up there. The embedder stays Ollama with `nomic-embed-text`, so vectors and the tuned relevance gates are the same on every machine. Two gaps are specific to a computer like the bot's, and issue #35 closes them:
+
+- **Nothing keeps the server running.** A cloud computer or container has no service manager for it, so vectors are off after each restart. With `MFL_OLLAMA_BIN` set, `mfl mcp` and `mfl index` start `ollama serve` on loopback when it is not answering. Hooks never start anything, and `mfl` never stops a server.
+- **The status did not say why.** It now tells "server not reachable" from "model not pulled".
+
+Rejected: an embedder inside the `mfl` process (a new dependency, slow to load per hook, different vectors), a remote embeddings API (memory would leave the machine), and pulling the model automatically.
+
+Still to be shown on the bot itself: that Ollama installs and runs there, and what memory it takes.

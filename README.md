@@ -134,11 +134,11 @@ Vector search is exact brute force: about 85 ms at 100k live items and 170 ms at
 
 ## Roadmap
 
-The full roadmap, with the research behind it, is in [docs/ROADMAP.md](docs/ROADMAP.md). In short: 1.0.3 fixed correction false alarms and compaction loss; 1.1.0 shipped concurrent sessions, the first step of replicated memories, described below; 1.2.0 shipped a quality suite, recall and detector fixes, and a benchmark of whether corrections stick. Planned, in order: 1.3 Desktop chat and Cowork on the same store; 1.4 lessons enforced at the point of use (PreToolUse guards, recurrence detection, subagent coverage, plugin packaging); 1.5 freshness checks and contradiction flags. Version numbers only go forward.
+The full roadmap, with the research behind it, is in [docs/ROADMAP.md](docs/ROADMAP.md). In short: 1.0.3 fixed correction false alarms and compaction loss; 1.1.0 shipped concurrent sessions, the first step of replicated memories, described below; 1.2.0 shipped a quality suite, recall and detector fixes, and a benchmark of whether corrections stick. 1.3.0 shipped `mfl mcp` for assistants without hooks, with install steps for Grok Bot and a package for Claude Desktop. Planned, in order: 1.4 lessons enforced at the point of use (PreToolUse guards, recurrence detection, subagent coverage, plugin packaging); 1.5 freshness checks and contradiction flags. Version numbers only go forward.
 
 ### Replicated memories (in progress)
 
-*In progress. Design: [docs/design/memory-replica.md](docs/design/memory-replica.md). Concurrent sessions are released (1.1.0); Desktop is planned as 1.3; the rest is planned.*
+*In progress. Design: [docs/design/memory-replica.md](docs/design/memory-replica.md). Concurrent sessions are released (1.1.0), and so is `mfl mcp` for assistants without hooks (1.3.0); the rest is planned.*
 
 One user, one memory, every place they work, many sessions at once:
 

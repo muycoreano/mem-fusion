@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [1.3.0] — 2026-12-15
+
+Grok Bot compatibility. `mfl mcp` serves the store to an assistant that has no hooks, and Grok Bot is the first surface it was run on: reported working on a Grok Bot computer on 2026-12-14 and re-checked there on 2026-12-15. The same server and a package for Claude Desktop are included; the Desktop package has not yet been observed in Claude Desktop itself. This project does not test on Grok Bot.
+
 ### Added
 - **`INSTALL.md` asks which assistant is installing.** A new Step 0 at the top asks the assistant reading the file which it is: Grok Bot follows the Grok Bot section and skips the standard install; Claude Code, Claude Desktop or anything else follows the standard install, which is unchanged. If the user says which one it is, that wins; if the reader is unsure, it asks the user. The Grok Bot section now uses `/workspace` paths and adds a shell helper, a JSON-RPC check of the server, how each hook is replaced by the standing rule, `mfl pending list` in the nightly routine, and its own troubleshooting and uninstall; its limits are updated for #33 and #34.
 - **`mfl mcp`: Claude Desktop chat on the same store.** A local MCP server, standard library only, with four tools: `memory_rules` (what SessionStart injects), `memory_recall` (what the prompt hook injects, same gate), `memory_record` (a new lesson or memory; it only creates, and refuses anything the audit parser would not read back exactly) and `memory_flag` (queue a correction). What a chat records is recalled in Claude Code on the next prompt, and the other way round. Answers both generations of the protocol. (#23)

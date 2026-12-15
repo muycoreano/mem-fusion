@@ -135,12 +135,12 @@ Score = pain (§2) × chance Anthropic won't solve it (§4) × fit with mem-fusi
   *Measure:* the share of recalled lessons still in context after a forced compaction (test with a synthetic transcript).
 - **Housekeeping:** close issue #3 (it refers to `install.sh`, which 1.0 removed).
 
-### One memory everywhere, many sessions at once (1.1.0 shipped; next step is 1.3)
+### One memory everywhere, many sessions at once (1.1.0 and 1.3.0 shipped)
 
-One user works anywhere, in as many sessions as they like, and memory follows without collisions. Design: [memory-replica.md](design/memory-replica.md). It is built in four steps, and each one is useful alone: concurrent sessions (shipped as 1.1.0), Desktop (planned as 1.3), then other assistants and other machines, which take a number when they are built.
+One user works anywhere, in as many sessions as they like, and memory follows without collisions. Design: [memory-replica.md](design/memory-replica.md). It is built in four steps, and each one is useful alone: concurrent sessions (shipped as 1.1.0), `mfl mcp` for assistants without hooks (shipped as 1.3.0: run on Grok Bot, packaged for Claude Desktop and not yet observed there), then guest assistants and other machines, which take a number when they are built.
 
 1. **Concurrent sessions:** leases on workstream steps, fencing tokens, a PreToolUse deny on resources another session holds, and compare-and-swap memory writes. This comes first because every later step adds writers.
-2. **Desktop chat and Cowork:** `mfl mcp`, a local Desktop Extension, gives them the same store, recall and work board without hooks. It addresses §2 #4, and is dropped piece by piece as Anthropic ships the equivalent.
+2. **Assistants without hooks (Desktop chat, Cowork, Grok Bot):** `mfl mcp` gives them the store and recall through four tools; the work board is not offered yet. Shipped as 1.3.0, with a Desktop Extension package and install steps for Grok Bot, where the bot's own store is separate from the home one. It addresses §2 #4, and is dropped piece by piece as Anthropic ships the equivalent.
 3. **Other assistants (Grok, Gemini):** guests push into quarantine, the user accepts or rejects, and guests read back a digest. No one else will build this.
 4. **The user's other machines:** the memory directory is synced, each machine keeps its own ledger file and index, and conflicting edits go to the user.
 

@@ -1,29 +1,13 @@
 # Installing mem-fusion 1.0
 
-## Step 0: detect your environment
+## Step 0: which assistant is installing?
 
-mem-fusion installs in two ways. On Claude Code, hooks run it. On Grok Bot there are no hooks, so the bot reaches the store through `mfl mcp` and a standing rule. Find out which one this computer is before you change anything. The check below prints `grokbot` or `other`:
+The assistant reading this file says which it is:
 
-```bash
-mfl_target() {
-  case "${MFL_TARGET:-}" in                       # set by you for this check only; mem-fusion does not read it
-    grokbot) echo grokbot; return ;;
-    claude|other) echo other; return ;;
-  esac
-  n=0
-  [ -n "${GROK_BOT_CLAIM_PRINCIPAL:-}" ] && n=$((n+1))                                  # an environment variable Grok Bot sets
-  case "$(hostname 2>/dev/null)" in grok-bot-vm-*) n=$((n+1)) ;; esac                 # a Grok Bot computer's host name
-  ls /home/box/agent-data/agents/*/profile.json >/dev/null 2>&1 && n=$((n+1))          # Grok Bot keeps each bot's profile there
-  [ -d /home/box/reference ] && [ -d /workspace ] && n=$((n+1))                        # its reference folder and workspace
-  if [ "$n" -ge 2 ]; then echo grokbot; else echo other; fi
-}
-mfl_target
-```
+- **Grok Bot:** follow [Grok Bot](#grok-bot) near the end of this file, and skip the standard install (steps 1 to 9, Claude Desktop, Troubleshooting and Uninstall).
+- **Claude Code, Claude Desktop or anything else:** follow the standard install below, starting at step 1, and skip the Grok Bot section.
 
-It counts four signs of a Grok Bot computer and answers `grokbot` when at least two are present, so one coincidence on another computer does not change the answer. It only reads; it changes nothing. If the user tells you this is Grok Bot, or not Grok Bot, that wins over the check: run it as `MFL_TARGET=grokbot mfl_target` or `MFL_TARGET=claude mfl_target`.
-
-- **`grokbot`:** follow [Grok Bot](#grok-bot) near the end of this file, and skip the standard install (steps 1 to 9, Claude Desktop, Troubleshooting and Uninstall), which is written for Claude Code.
-- **`other`:** follow the standard install below, starting at step 1, and skip the Grok Bot section.
+If the user says which one this is, that wins. If you are unsure, ask the user.
 
 About 5 minutes. Everything runs locally; nothing leaves the machine.
 
@@ -182,7 +166,7 @@ What a chat records is in Claude Code on its next prompt, and the other way roun
 
 ## Grok Bot
 
-Follow this section only when [Step 0](#step-0-detect-your-environment) printed `grokbot` (or the user said this is Grok Bot). Otherwise skip it.
+Follow this section only when [Step 0](#step-0-which-assistant-is-installing) identifies Grok Bot (or the user said this is Grok Bot). Otherwise skip it.
 
 About 10 minutes, once, for every bot on the computer. Everything runs locally; nothing leaves the machine. Reported working by a live run on a Grok Bot computer on 2026-12-14 with mem-fusion 1.2.0 (issue #30), and re-checked on 2026-12-15 after #33 and #34; this project does not test on Grok Bot itself.
 

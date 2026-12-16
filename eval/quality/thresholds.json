@@ -136,5 +136,11 @@
  },
  "parallel.guard_p95_ms": {
   "max": 30
+ },
+ "parallel.lesson_guard_p95_ms@0": {
+  "max": 30
+ },
+ "parallel.lesson_guard_p95_ms@200": {
+  "max": 30
  }
 }

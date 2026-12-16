@@ -4,6 +4,8 @@ local stand-in for Ollama. Covers the correction lifecycle across sessions and f
 Run: ~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests
 """
 import json
+import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -13,6 +15,7 @@ sys.path.insert(0, str(ROOT / "eval/quality"))
 
 import corpus  # noqa: E402
 import harness  # noqa: E402
+from mfl import config  # noqa: E402
 
 ROLLBACK = corpus.LESSONS[0]                      # L-0001
 ROLLBACK_PROMPT = corpus.QUERIES[0]["q"]          # a later prompt that should recall it
@@ -97,6 +100,86 @@ class TestCorrectionLifecycle(E2E):
         self.assertNotIn("<mem-fusion-correction", ctx)
         self.hook("Stop", {"session_id": "one"})
         self.assertEqual(self.mfl("pending").stdout.strip(), "")
+
+
+class TestLessonGuards(E2E):
+    """The guard field from the ledger to the PreToolUse hook, through the real audit, index and hook."""
+    RULE = "Never force-push a shared branch; open a revert instead."
+
+    def ledger(self, *guards, status="active") -> None:
+        blocks = [corpus.lesson_block(i, "git", f"Lesson {i}", [f"pushing branch {i}"], self.RULE, status=status)
+                  + (f"- **guard:** {g}\n" if g else "") for i, g in enumerate(guards, 1)]
+        self.s.ledger_path.write_text(corpus.ledger(blocks))
+
+    def audit(self) -> str:
+        r = subprocess.run([sys.executable, "-I", str(config.AUDIT_SCRIPT), "--today", "2099-01-01", "--lessons",
+                            str(self.s.ledger_path), "--memory-dir", str(self.s.memory)], capture_output=True, text=True)
+        return r.stdout
+
+    def dumped(self) -> list:
+        r = subprocess.run([sys.executable, "-I", str(config.AUDIT_SCRIPT), "--dump-lessons", "--lessons",
+                            str(self.s.ledger_path)], capture_output=True, text=True)
+        return [l["guard"] for l in json.loads(r.stdout)]
+
+    def pre(self, command: str, sid: str = "one") -> dict:
+        r = self.mfl("hook", "PreToolUse", stdin=json.dumps(
+            {"session_id": sid, "tool_name": "Bash", "tool_input": {"command": command}}))
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return json.loads(r.stdout) if r.stdout.strip() else {}
+
+    def test_a_guarded_lesson_holds_its_call_once_then_lets_it_through(self):
+        self.ledger("Bash ~ git push .*--force")
+        self.assertEqual(self.mfl("index").returncode, 0)
+        held = self.pre("git push origin main --force")["hookSpecificOutput"]
+        self.assertEqual(held["permissionDecision"], "deny")
+        self.assertIn(f'<lesson id="L-0001">{self.RULE}</lesson>', held["permissionDecisionReason"])
+        self.assertEqual(self.pre("git push origin main --force"), {})          # the same call, sent again
+        self.assertEqual(self.pre("git status", sid="two"), {})
+
+    def test_the_stop_hook_picks_up_a_guard_added_during_the_session(self):
+        self.ledger(None)
+        self.mfl("index")
+        self.assertEqual(self.pre("git push --force"), {})
+        self.ledger("Bash ~ git push .*--force")
+        self.hook("Stop", {"session_id": "one"})
+        self.mfl("index")                                                        # in place of the detached reindex
+        self.assertEqual(self.pre("git push --force", sid="two")["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_a_retired_lessons_guard_does_not_fire(self):
+        self.ledger("Bash ~ git push .*--force", status="retired")
+        self.mfl("index")
+        self.assertEqual(self.pre("git push --force"), {})
+
+    def test_the_guards_file_is_rebuilt_when_it_is_missing(self):
+        self.ledger("Bash ~ git push .*--force")
+        self.mfl("index")
+        (self.s.data / "guards.json").unlink()
+        self.mfl("index")                                                        # the ledger itself did not change
+        self.assertEqual(self.pre("git push --force")["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_the_audit_checks_the_guard_and_the_hook_skips_a_bad_one(self):
+        self.ledger("Bash ~ git push .*--force", "Bash ~ (unclosed", "Bash ~ x*", "no tilde here", "Edit|Write ~ " + "a" * 301,
+                    "Edit | Write ~ \\.env$")
+        said = {m.group(1): line for line in self.audit().splitlines() if "guard" in line
+                for m in [re.search(r"lessons\.md (L-\d{4}): ", line)] if m}
+        self.assertEqual(sorted(said), ["L-0002", "L-0003", "L-0004", "L-0005"])   # 1 and 6 are well formed
+        self.assertIn("guard expression does not compile", said["L-0002"])
+        self.assertIn("guard expression matches the empty string", said["L-0003"])
+        self.assertIn("guard must be '<Tool> ~ <regular expression>'", said["L-0004"])
+        self.assertIn("guard expression is 301 characters", said["L-0005"])
+        strict = subprocess.run([sys.executable, "-I", str(config.AUDIT_SCRIPT), "--strict", "--today", "2099-01-01",
+                                 "--lessons", str(self.s.ledger_path), "--memory-dir", str(self.s.memory)],
+                                capture_output=True, text=True).stdout
+        errors = strict[strict.index("ERROR ("):strict.index("WARN (")]
+        self.assertEqual([l for l in ("L-0002", "L-0003", "L-0004", "L-0005") if f"{l}: guard" in errors],
+                         ["L-0002", "L-0004", "L-0005"])                          # the empty match is a warning
+        self.assertEqual(self.dumped(), [{"tools": ["Bash"], "pattern": "git push .*--force"}, None,
+                                         {"tools": ["Bash"], "pattern": "x*"}, None, None,
+                                         {"tools": ["Edit", "Write"], "pattern": "\\.env$"}])
+        self.mfl("index")
+        reason = self.pre("git push --force (unclosed")["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn("L-0001", reason)
+        self.assertNotIn("L-0002", reason)
 
 
 class TestSearchCli(E2E):

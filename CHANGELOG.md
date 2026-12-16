@@ -56,9 +56,17 @@ Rules that hold in every upgrade:
 
 ## [Unreleased]
 
+### Added
+- **Lesson guards: a rule shown at the moment of the action it is about.** A lesson may carry one optional line, `- **guard:** <Tool> ~ <regular expression>` (for example `Bash ~ git push .*--force`, or `Edit|Write ~ \.env$`). When a session is about to make a tool call that matches, the PreToolUse hook holds that one call and gives the rule as the reason; the same call sent again goes through. Once per lesson per session; only live lessons; a workstream lease still wins. The expression is searched, ignoring case, in the command (Bash), the file path (Edit, Write, MultiEdit, NotebookEdit) or the whole input as JSON (other tools). The audit rejects an expression that does not compile or is over 300 characters and warns on one that matches everything; a slow expression is cut off after 50 ms and the call allowed. 200 guards add about 7 ms to a tool call. No lesson has a guard until you add one. (#29)
+
 ### Upgrade to the unreleased state
 
-Nothing beyond the pull.
+| Surface | Steps |
+|---|---|
+| Claude Code | Run `~/code/mem-fusion/bin/mfl index` once, which writes `guards.json` in the data folder. Nothing changes until a lesson is given a `guard` line |
+| Claude Desktop, Grok Bot | Nothing beyond the pull. There is no PreToolUse hook there, so guards do not fire |
+
+Check: the test suite reports 237 tests, all passing.
 
 ---
 

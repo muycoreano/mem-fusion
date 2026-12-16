@@ -16,7 +16,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config, db, embed, sources
+from . import config, db, embed, guard, sources
 
 log = logging.getLogger("mfl.index")
 
@@ -111,6 +111,7 @@ def run(full: bool = False, records: list | None = None, con=None, deadline: flo
         for r in con.execute("SELECT rid, key FROM items").fetchall():
             if r["key"] not in keep:
                 _delete(con, r["rid"]); removed += 1
+        guard.write_guards(records)
     else:
         state = sources.scan() if state is None else state
         prior = {r["path"]: (r["mtime_ns"], r["size"]) for r in con.execute("SELECT * FROM files")}
@@ -118,8 +119,10 @@ def run(full: bool = False, records: list | None = None, con=None, deadline: flo
         changed = [p for p, v in state.items() if prior.get(p) != v]
         gone = [p for p in prior if p not in state]
 
-        if ledger in changed or ledger in gone:
+        # The guards file is derived from the ledger like the index is; one that is missing is rebuilt.
+        if ledger in changed or ledger in gone or not guard.guards_path().exists():
             lessons = sources.read_lessons() if ledger in state else []
+            guard.write_guards(lessons)
             keep = {rec.key for rec in lessons}
             for rec in lessons:
                 texts[rec.key] = rec.embed_text

@@ -35,6 +35,7 @@ class Record:
     status: str = "active"
     superseded_by: str | None = None
     as_of: str = ""
+    guard: dict | None = None   # a lesson's {"tools": [...], "pattern": "..."}: the tool call its rule is about
 
     @property
     def live(self) -> bool:
@@ -154,7 +155,7 @@ def read_lessons(lessons_path: Path | None = None, audit_script: Path | None = N
             source_path=str(lessons_path), type=l.get("domain") or "",
             status=l.get("status") or "active",
             superseded_by=sup if sup not in (None, "", "none") else None,
-            as_of=l.get("as_of") or l.get("date") or "",
+            as_of=l.get("as_of") or l.get("date") or "", guard=l.get("guard"),
         ))
     return out
 

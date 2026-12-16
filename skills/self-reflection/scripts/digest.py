@@ -195,12 +195,24 @@ for d in sorted(root.glob("*/memory")):
                          capture_output=True, text=True).stdout
     summ = next((l for l in out.splitlines() if l.startswith("Summary:")), "")
     kv = dict(x.split("=", 1) for x in summ.split()[1:] if "=" in x)
+    # Ledger findings ("lessons.md ...") are about the one shared ledger, not this folder:
+    # count them with the first folder only. Audited against a second folder, every rule_home
+    # that lives in the first reads as "not in the memory directory", which inflated the
+    # warning count without anything being wrong.
+    level, ledger_dupes = "", {"ERROR": 0, "WARN": 0}
+    for l in out.splitlines():
+        if not l.startswith(" "):
+            level = l.split(" ", 1)[0]
+        elif store["memory_dirs"] and l.strip().startswith("lessons.md") and level in ledger_dupes:
+            ledger_dupes[level] += 1
     m["memory_files"] += len(files)
-    m["audit_errors"] += int(kv.get("errors", 0))
-    m["audit_warnings"] += int(kv.get("warnings", 0))
+    m["audit_errors"] += int(kv.get("errors", 0)) - ledger_dupes["ERROR"]
+    m["audit_warnings"] += int(kv.get("warnings", 0)) - ledger_dupes["WARN"]
     m["lessons_recurring"] = int(kv.get("recurring", 0))
+    first = not store["memory_dirs"]
     store["memory_dirs"].append({"dir": str(d), "files": len(files), "audit": summ,
-                                 "findings": [l.strip() for l in out.splitlines() if l.startswith("  ")][:40]
+                                 "findings": [l.strip() for l in out.splitlines() if l.startswith("  ")
+                                              and (first or not l.strip().startswith("lessons.md"))][:40]
                                  + [f"{n}: a section dated {x} is newer than the file's as_of; fold it into the "
                                     f"current-state text and correct the lines it overrules" for n, x in appended]})
 print(json.dumps({"window_hours": HOURS, "metrics": m, "memory_store": store, "sessions": sessions}, indent=1))

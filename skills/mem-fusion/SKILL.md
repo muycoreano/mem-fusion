@@ -18,7 +18,7 @@ This is the only mem-fusion skill. The body below is the core, which every sessi
 | Corrections, the ledger, sourced claims, memory hygiene, other sessions | Always: this file | (below) |
 | Audit | The user asks for a memory audit, or `/mem-fusion audit` | "Audit and review" below; run `scripts/audit_memory.py` |
 | Upgrade | The user asks to upgrade or update mem-fusion, or `/mem-fusion upgrade` | `CHANGELOG.md` at the top of the mem-fusion checkout, section "How to upgrade (for an AI agent)". Never reinstall from `INSTALL.md` to upgrade |
-| Self-reflection | The user asks to set it up, run it or change it; `/mem-fusion reflect`; or you are the unattended run | `references/reflect.md` |
+| Self-reflection | The user asks to set it up, run it or change it; `/mem-fusion reflect` (run `mfl reflect`); a session start says a run is due; or you are the unattended run | `references/reflect.md` |
 | Development roles | The user assigns architect or engineer, or asks to brief, review or land mem-fusion work; `/mem-fusion dev` | `references/dev.md` |
 | Creative mode (experimental) | Only when the prompt starts with `/mem-fusion creative` and a `<mem-fusion-far>` block arrived | `references/creative.md` |
 
@@ -46,7 +46,7 @@ Do all of it in the same turn. A correction saved "later" is usually never saved
 
 1. **Fix the work first.** The right answer matters more than an account of the wrong one. No apology paragraph.
 2. **Find the cause, not just the symptom.** What let the error through: an unlabeled assumption, a stale snapshot, a memory you did not read, a figure recalled instead of looked up, a question already answered? The cause decides the rule.
-3. **Check whether you already knew.** Search the ledger and memory (`mfl search "…" --all`). If the lesson exists, this is a recurrence: raise `seen`, and treat its current home as not working (see Promotion).
+3. **Check whether you already knew.** Search the ledger and memory (`mfl search "…" --all`). If the lesson exists, this is a recurrence: raise `seen`, set `as_of` to today, and treat its current home as not working (see Promotion).
 4. **Route the rule to the home that owns it** (table below), then add or update the ledger entry pointing to it.
 5. **Tell the user in one or two lines** what changed and where it was saved:
 

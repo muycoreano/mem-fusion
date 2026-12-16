@@ -1,10 +1,10 @@
 # Self-reflection
 
-mem-fusion makes sure a correction is recorded and brought back when it matters. Self-reflection closes the loop: once a day it checks whether the recorded rules actually changed behavior, and changes them when they didn't. Every improvement carries a criterion, and the next run scores it. An improvement that misses twice is undone or replaced, not repeated.
+mem-fusion makes sure a correction is recorded and brought back when it matters. Self-reflection closes the loop: when enough has been learned, at most once a day, it checks whether the recorded rules actually changed behavior, and changes them when they didn't. Every improvement carries a criterion, and the next run scores it. An improvement that misses twice is undone or replaced, not repeated.
 
 Part of the mem-fusion skill. It is optional and needs the hooks installed. Use this file when the user asks to set up, run or change self-reflection, and during the run itself.
 
-## The daily loop
+## The loop
 
 | Step | What | Uses |
 |---|---|---|
@@ -66,13 +66,35 @@ Configuration, all optional:
 | `SR_EDIT` | none | Other paths it may edit in place, as permission globs |
 | `SR_TOOLS` | none | Extra tools to allow, e.g. a docs connector's read and update tools to publish the log |
 
-Schedule it daily. On macOS, a launchd agent (`~/Library/LaunchAgents/<label>.plist`) with `ProgramArguments` set to `reflect.sh` and a `StartCalendarInterval` of one evening time; launchd runs a missed job when the machine wakes. Elsewhere, cron:
+## When a run starts
+
+**If nothing was learned, there is nothing to reflect on.** A run reviews what the store took in since the last one, so what starts it is the number of memories and lessons that are new or changed since then. Nothing is scheduled: a clock runs on a day that taught nothing and waits until evening on a day with eleven corrections. Time is only a limit, one start per calendar day.
+
+`MFL_REFLECT`, set where the hooks get their environment, chooses what happens when that count reaches the threshold:
+
+| `MFL_REFLECT` | When a run is due |
+|---|---|
+| `off` (default) | Nothing. A run happens only when someone starts it |
+| `ask` | The next session start tells the assistant how many items are new; the assistant tells the user and runs `mfl reflect` on their word |
+| `auto` | The run starts by itself, detached, when a session ends (or at the next session start if one was never closed). The hook's status line says so |
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MFL_REFLECT_THRESHOLD` | `5` | New or changed memories and lessons that make a run due |
+| `MFL_REFLECT_CMD` | the bundled `scripts/reflect.sh` | The program a run starts: your own wrapper, for example one that sets the `SR_*` variables |
+
+What counts: each live memory or lesson whose content differs from the baseline the last successful run saved, once, however often it changed. A lesson that recurred counts through its `as_of`, which moves to the day it recurred. Workstream memories, retired and superseded items and the pending-correction queue do not count. The run's own edits are in the new baseline, so they never count toward the next run. The first check after turning a mode on saves a baseline and starts nothing. A run that fails is not tried again that day and is due again the next.
+
+The default is `off` because a run spends model tokens and changes rules with nobody watching.
+
+By hand, always:
 
 ```
-7 21 * * *  SR_HOME=$HOME/.local/share/mem-fusion/self-reflection $HOME/code/mem-fusion/skills/mem-fusion/scripts/reflect.sh
+~/code/mem-fusion/bin/mfl reflect            # start a run now, whatever the mode and the count
+~/code/mem-fusion/bin/mfl reflect --status   # the mode, what is new or changed, the last start and its result
 ```
 
-Pick an evening time so the day's sessions are in. It can also be run by hand instead of on a schedule: the digest window is the time since the last entry, so nothing is skipped or reviewed twice.
+`mfl reflect` runs in the foreground and counts as that day's start. If a run is already going it starts nothing and exits 1. The digest window is the time since the last log entry, so nothing is skipped or reviewed twice whenever a run starts.
 
 ## Boundaries
 

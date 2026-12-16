@@ -77,6 +77,7 @@ class Base(unittest.TestCase):
             mock.patch.object(config, "MEMORY_DIR", self.tmp / "memory"),
             mock.patch.object(config, "LESSONS_PATH", self.tmp / "lessons.md"),
             mock.patch.object(config, "LOG_PATH", self.tmp / "mfl.log"),
+            mock.patch.object(config, "REFLECT", "off"),   # whatever the developer's own shell sets
             mock.patch.object(config, "VEC_MIN_SIM", 0.5),
             mock.patch.object(config, "VEC_FLOOR_SIM", 0.2),
             mock.patch.object(embed, "embed", fake_embed),

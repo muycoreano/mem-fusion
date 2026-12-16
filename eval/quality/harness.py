@@ -230,6 +230,7 @@ class Store:
         self.lessons += [filler_lesson(len(self.lessons) + 1 + j, rng) for j in range(filler // 10)]
         self.write_ledger()
         self._sid = 0
+        self.extra_env = {}   # more MFL_* settings for the processes started on this store
 
     # files
     def write_memory(self, name, *fields) -> Path:
@@ -246,7 +247,9 @@ class Store:
         vals = {"MEMORY_DIR": self.memory, "LESSONS_PATH": self.ledger_path, "DATA_DIR": self.data,
                 "DB_PATH": self.data / "index.db", "PENDING_PATH": self.data / "pending.jsonl",
                 "SESSIONS_DIR": self.data / "sessions", "LOG_PATH": self.data / "logs/mfl.log",
-                "COORD_PATH": self.data / "coord.db"}
+                "COORD_PATH": self.data / "coord.db",
+                # a run started in-process would get the caller's environment: the real store and a real model
+                "REFLECT": "off"}
         self._patches = [mock.patch.object(c, k, v) for k, v in vals.items()] + [
             mock.patch.object(embed, "embed", self.embedder),
             mock.patch.object(embed, "warm", lambda: True),
@@ -298,6 +301,7 @@ class Store:
         e = {k: v for k, v in os.environ.items() if not k.startswith("MFL_") and k != "CLAUDE_CODE_SESSION_ID"}
         e.update(MFL_MEMORY_DIR=str(self.memory), MFL_LESSONS=str(self.ledger_path), MFL_DATA_DIR=str(self.data),
                  MFL_COORD=str(self.data / "coord.db"), MFL_OLLAMA_URL=ollama_url, MFL_NO_REEXEC="1")
+        e.update(self.extra_env)
         if sid:
             e["CLAUDE_CODE_SESSION_ID"] = sid
         return e

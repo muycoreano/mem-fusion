@@ -6,6 +6,7 @@
   mfl search "text" [--all]          hybrid search; --all shows gated-out hits with scores
   mfl far "problem" [-k N] [--seed N] [--exclude-type T]   distant memories for creative mode (experimental)
   mfl stats                          index, vector and pending counts
+  mfl reflect [--status]             start a self-reflection run now; --status shows what is new and the last run
   mfl pending [list|resolve P L|dismiss P]
   mfl backfill [--since YYYY-MM-DD]  scan past transcripts for unrecorded corrections
   mfl work ls|new|next|claim|done|release|block|steal ...   workstreams and step claims (see `mfl work -h`)
@@ -32,7 +33,7 @@ if VENV_PY.exists() and Path(sys.prefix).resolve() != VENV.resolve() and not os.
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from mfl import capture, config, db, hooks, search  # noqa: E402
+from mfl import capture, config, db, hooks, reflect, search  # noqa: E402
 
 
 def main():
@@ -46,6 +47,9 @@ def main():
     p = sub.add_parser("pending"); p.add_argument("action", nargs="?", default="list"); p.add_argument("args", nargs="*")
     p = sub.add_parser("backfill"); p.add_argument("--since", default="")
     p = sub.add_parser("hook"); p.add_argument("event", choices=list(hooks.HANDLERS))
+    p = sub.add_parser("reflect", help="start a self-reflection run now, whatever the mode and the count")
+    p.add_argument("--status", action="store_true", help="show the mode, what is new or changed and the last run")
+    p.add_argument("--supervise", action="store_true", help=argparse.SUPPRESS)   # the detached run a hook starts
     sub.add_parser("mcp", help="serve the store to an MCP client over stdin and stdout (Claude Desktop)")
     w = sub.add_parser("work", help="workstreams and step claims")
     w.add_argument("--session", default=os.environ.get("CLAUDE_CODE_SESSION_ID", ""),
@@ -73,6 +77,8 @@ def main():
         from mfl import mcp
         mcp.serve()
         return
+    if a.cmd == "reflect":
+        sys.exit(reflect_cmd(a))
     if a.cmd == "index":
         res = hooks.locked_index(full=a.full)
         if not a.quiet:
@@ -107,6 +113,8 @@ def main():
             "pending": sum(e["status"] == "pending" for e in pend),
             "resolved": sum(e["status"] == "resolved" for e in pend),
             "dismissed": sum(e["status"] == "dismissed" for e in pend),
+            "reflect_new": reflect.status()["count"],   # new or changed since the last self-reflection run
+            "reflect_threshold": config.REFLECT_THRESHOLD,
         }, indent=2))
     elif a.cmd == "pending":
         if a.action == "list":
@@ -129,6 +137,20 @@ def main():
                 if sig and capture.add_pending(text, sig, sid, source="backfill", ts=ts):
                     n += 1
         print(f"queued {n} candidate correction(s); review with `mfl pending`")
+
+
+def reflect_cmd(a) -> int:
+    if a.status:
+        s = reflect.status()
+        count = "no baseline yet (the first check or run saves one)" if s["count"] is None else \
+            f"{s['count']} new or changed, threshold {s['threshold']}"
+        print(f"mode: {s['mode']}\ncount: {count}")
+        for key in s["keys"]:
+            print(f"  {key}")
+        print(f"last start: {s['last_start'] or 'never'}\nlast result: {s['last_result'] or 'none'}"
+              + ("\nA run is going now." if s["running"] else ""))
+        return 0
+    return reflect.supervise(holds_lock=a.supervise)
 
 
 def work_cmd(a) -> int:

@@ -111,6 +111,8 @@ The bot has a terminal and a persistent disk, so mem-fusion installs there as it
 
 Unchanged from [memory-replica.md §8](memory-replica.md): Grok pushes single facts into `push/grokbot/`, the user accepts or rejects each one, and Grok reads back a digest that shares nothing of the user's own by default. The share folder is a Drive folder beside the ledger copy from step 1.
 
+*(2026-12-16: for a bot that runs mem-fusion, [replicated-memory.md](replicated-memory.md) replaces this step; lessons then cross as labeled leads and become rules only when the user adopts them.)*
+
 **Lessons never cross automatically, in either direction.** A rule for how Grok collects data is not a rule for how Claude writes code, and a ledger entry is an instruction, which is exactly what must not pass between assistants unreviewed. If a lesson applies to both, the user says it to both.
 
 ## 5. How we know it works

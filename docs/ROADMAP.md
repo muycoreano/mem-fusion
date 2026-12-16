@@ -137,12 +137,12 @@ Score = pain (§2) × chance Anthropic won't solve it (§4) × fit with mem-fusi
 
 ### One memory everywhere, many sessions at once (1.1.0 and 1.3.0 shipped)
 
-One user works anywhere, in as many sessions as they like, and memory follows without collisions. Design: [memory-replica.md](design/memory-replica.md). It is built in four steps, and each one is useful alone: concurrent sessions (shipped as 1.1.0), `mfl mcp` for assistants without hooks (shipped as 1.3.0: run on Grok Bot, packaged for Claude Desktop and not yet observed there), then guest assistants and other machines, which take a number when they are built.
+One user works anywhere, in as many sessions as they like, and memory follows without collisions. Design: [memory-replica.md](design/memory-replica.md). It is built in four steps, and each one is useful alone: concurrent sessions (shipped as 1.1.0), `mfl mcp` for assistants without hooks (shipped as 1.3.0: run on Grok Bot, packaged for Claude Desktop and not yet observed there), then replication between agents and guest assistants, which take a number when they are built.
 
 1. **Concurrent sessions:** leases on workstream steps, fencing tokens, a PreToolUse deny on resources another session holds, and compare-and-swap memory writes. This comes first because every later step adds writers.
 2. **Assistants without hooks (Desktop chat, Cowork, Grok Bot):** `mfl mcp` gives them the store and recall through four tools; the work board is not offered yet. Shipped as 1.3.0, with a Desktop Extension package and install steps for Grok Bot, where the bot's own store is separate from the home one. It addresses §2 #4, and is dropped piece by piece as Anthropic ships the equivalent.
-3. **Other assistants (Grok, Gemini):** guests push into quarantine, the user accepts or rejects, and guests read back a digest. No one else will build this.
-4. **The user's other machines:** the memory directory is synced, each machine keeps its own ledger file and index, and conflicting edits go to the user.
+3. **Replication between agents that each run mem-fusion** (a Grok Bot computer, another laptop): one private git repository, one directory per agent, a publish filter that shares nothing by default, and foreign lessons that stay leads until the user adopts them. Proposed 2026-12-16, not built: [replicated-memory.md](design/replicated-memory.md). It replaces the earlier plan to sync the memory directory between machines.
+4. **Assistants that cannot run code:** guests push into quarantine, the user accepts or rejects, and guests read back a digest (memory-replica.md §8).
 
 Sharing memory between different people is a separate design that builds on this one.
 

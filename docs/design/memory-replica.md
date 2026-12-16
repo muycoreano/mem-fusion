@@ -256,6 +256,8 @@ A `.mcpb` whose `manifest.json` runs `<venv>/bin/python -I <checkout>/bin/mfl mc
 
 ## 7. Other machines of the same user (G4)
 
+> Superseded 2026-12-16 for any machine or agent that runs mem-fusion itself: see [replicated-memory.md](replicated-memory.md). The text below is kept as the record of the earlier plan.
+
 A peer is a full mem-fusion install on another machine. The design leans on the file-sync tool rather than rebuilding one:
 
 - **The memory directory is synced** (for example with the drive vendor's desktop app). Each machine points `MFL_MEMORY_DIR` at it and builds its own `index.db`, which is derived and never synced.
@@ -267,6 +269,8 @@ A peer is a full mem-fusion install on another machine. The design leans on the 
 A lease is only as strong as the store behind it. One `coord.db` on one machine is strong; across a file sync, claims are advisory and the user settles the rare collision. A coordination server would make it strong everywhere, and is a non-goal.
 
 ## 8. Other assistants (G5)
+
+> Since 2026-12-16 this section applies only to an assistant that cannot run code. One that runs mem-fusion on its own computer replicates as a node: see [replicated-memory.md](replicated-memory.md).
 
 This section is about a guest contributing facts. Making a guest itself stop repeating corrected mistakes is a separate design: [grok-bot.md](grok-bot.md).
 

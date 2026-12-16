@@ -80,6 +80,22 @@ def pre_tool_use(evt: dict) -> dict | None:
 
 
 def session_end(evt: dict) -> dict | None:
+    _release(evt)
+    # The session that did the learning has just closed: the moment to start a self-reflection
+    # run if enough was learned. With the default mode nothing is imported or read.
+    if config.REFLECT != "off" and not os.environ.get("MFL_REFLECT_RUNNING"):
+        from . import reflect
+        if not logging.getLogger().handlers:   # this hook runs outside the CLI's logging setup
+            reflect.log.handlers[:] = _log().handlers
+            reflect.log.setLevel(logging.INFO)
+        note = reflect.check("SessionEnd")
+        if note and note.get("started"):
+            _log().info("session_end started self-reflection new=%s", note["started"])
+            return {"systemMessage": f"mem-fusion ▸ self-reflection started ({note['started']} new or changed)"}
+    return None
+
+
+def _release(evt: dict) -> None:
     sid = evt.get("session_id") or ""
     if not sid or not config.COORD_PATH.exists():
         return None

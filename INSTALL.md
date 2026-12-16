@@ -67,7 +67,7 @@ cp -n ~/code/mem-fusion/skills/mem-fusion/lessons.template.md ~/.claude/mem-fusi
 | Audit | "audit my memory", or `/mem-fusion audit` | `scripts/audit_memory.py` | None |
 | Upgrade | "upgrade mem-fusion", or `/mem-fusion upgrade` | Follows [CHANGELOG.md](CHANGELOG.md) | None |
 | Creative mode (experimental): distant memories in place of close ones, for one prompt | Typed by the user only: `/mem-fusion creative <problem>` | `references/creative.md` | None; the hook support is built in |
-| Self-reflection: a daily unattended review that improves the rules and scores each change the next day | "set up self-reflection", `/mem-fusion reflect`, or its scheduled run | `references/reflect.md`, `scripts/digest.py`, `scripts/reflect.sh`, `templates/` | Optional. A folder of your own and a scheduled job; `references/reflect.md` has the steps |
+| Self-reflection: an unattended review that improves the rules and scores each change at the next run. It starts when enough was learned, at most once a day | "set up self-reflection", `/mem-fusion reflect`, `mfl reflect`, or by itself with `MFL_REFLECT=auto` | `references/reflect.md`, `scripts/digest.py`, `scripts/reflect.sh`, `templates/` | Optional and off by default. A folder of your own and `MFL_REFLECT`; `references/reflect.md` has the steps |
 | Development roles: an architect session and an engineer session building mem-fusion itself | "you are the architect", "you are the engineer", or `/mem-fusion dev` | `references/dev.md` | For contributors |
 
 There are no other skills to link. If `~/.claude/skills/` still has `be-creative`, `self-reflection` or `mem-fusion-dev` from a version before 1.3.1, this is an existing install: follow [Upgrading](#upgrading), which removes them.
@@ -143,6 +143,9 @@ Every path and threshold is in `mfl/config.py`, and each can be overridden with 
 | `MFL_LEASE_TTL` | `1200` s; a claim lapses this long after its session's last write or Bash call |
 | `MFL_NODE` | `home`; this machine's name in claim lines |
 | `MFL_NO_REEXEC` | unset; set to `1` to stop `bin/mfl` restarting itself under `~/.local/share/mem-fusion/venv`, for an install that uses another interpreter |
+| `MFL_REFLECT` | `off`; `ask` or `auto` lets self-reflection start when enough was learned (`references/reflect.md`) |
+| `MFL_REFLECT_THRESHOLD` | `5`; new or changed memories and lessons that make a run due |
+| `MFL_REFLECT_CMD` | the bundled `skills/mem-fusion/scripts/reflect.sh`; the program a run starts |
 | `MFL_GUARD_TOOLS` | extra MCP write tools for the guard, as JSON: `{"server__tool": ["id_param", "doc_param"]}` |
 
 ## 9. Contributors: privacy gate

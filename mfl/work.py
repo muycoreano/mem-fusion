@@ -205,13 +205,23 @@ SEEN_SCHEMA = """CREATE TABLE IF NOT EXISTS work_seen (
   path TEXT PRIMARY KEY, mtime_ns INTEGER NOT NULL, size INTEGER NOT NULL, open INTEGER NOT NULL)"""
 
 
-def _marked_open(path: str) -> bool:
-    """Might this file be an open workstream? Reads the first 2 KB only; `parse` decides."""
+def _marks(path: str) -> list[str]:
+    """The `work:` values in the first 2 KB of a file: what marks it as a workstream."""
     try:
         with open(path, encoding="utf-8") as f:
-            return any(k.group(2) == "open" for k in WORK_RE.finditer(f.read(2048)))
-    except OSError:
-        return False
+            return [k.group(2) for k in WORK_RE.finditer(f.read(2048))]
+    except (OSError, UnicodeDecodeError):
+        return []
+
+
+def _marked_open(path: str) -> bool:
+    """Might this file be an open workstream? Reads the first 2 KB only; `parse` decides."""
+    return "open" in _marks(path)
+
+
+def is_workstream(path: str) -> bool:
+    """Is this memory file a workstream, open or closed?"""
+    return bool(_marks(path))
 
 
 def _open_paths(con) -> list[str]:

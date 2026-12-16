@@ -18,7 +18,7 @@ This is the only mem-fusion skill. The body below is the core, which every sessi
 | Corrections, the ledger, sourced claims, memory hygiene, other sessions | Always: this file | (below) |
 | Audit | The user asks for a memory audit, or `/mem-fusion audit` | "Audit and review" below; run `scripts/audit_memory.py` |
 | Upgrade | The user asks to upgrade or update mem-fusion, or `/mem-fusion upgrade` | `CHANGELOG.md` at the top of the mem-fusion checkout, section "How to upgrade (for an AI agent)". Never reinstall from `INSTALL.md` to upgrade |
-| Self-reflection | The user asks to set it up, run it or change it; `/mem-fusion reflect`; or you are the unattended run | `references/reflect.md` |
+| Self-reflection | The user asks to set it up, run it or change it; `/mem-fusion reflect` (run `mfl reflect`); a session start says a run is due; or you are the unattended run | `references/reflect.md` |
 | Development roles | The user assigns architect or engineer, or asks to brief, review or land mem-fusion work; `/mem-fusion dev` | `references/dev.md` |
 | Creative mode (experimental) | Only when the prompt starts with `/mem-fusion creative` and a `<mem-fusion-far>` block arrived | `references/creative.md` |
 

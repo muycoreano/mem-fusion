@@ -29,6 +29,7 @@ class WorkBase(unittest.TestCase):
             mock.patch.object(config, "COORD_PATH", self.tmp / "coord.db"),
             mock.patch.object(config, "MEMORY_DIR", self.tmp / "memory"),
             mock.patch.object(config, "LOG_PATH", self.tmp / "mfl.log"),
+            mock.patch.object(config, "REFLECT", "off"),   # whatever the developer's own shell sets
             mock.patch.object(config, "LEASE_TTL", 1200.0),
         ]
         for p in self.patches:

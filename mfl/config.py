@@ -66,6 +66,12 @@ LIVE_LESSON_STATUS = ("active", "promoted")
 DEFAULT_GROUPS = ["personal"]   # mem-fusion v0.4 schema, kept for future Constellation sync
 ROLE = os.environ.get("MFL_ROLE", "claude")   # stored in origin_node: who wrote the item
 
+# Self-reflection that starts itself (docs/design/auto-reflection.md)
+REFLECT           = os.environ.get("MFL_REFLECT", "off")   # off | ask | auto: what happens when a run is due
+REFLECT_THRESHOLD = int(os.environ.get("MFL_REFLECT_THRESHOLD", "5"))   # new or changed memories and lessons
+REFLECT_CMD       = os.environ.get("MFL_REFLECT_CMD",        # the program a run starts
+                                   str(Path(__file__).resolve().parent.parent / "skills/mem-fusion/scripts/reflect.sh"))
+
 # Housekeeping, so an install runs for years without growing without bound.
 # Concurrent sessions (docs/design/memory-replica.md §5)
 COORD_PATH      = _p("MFL_COORD", DATA_DIR / "coord.db")

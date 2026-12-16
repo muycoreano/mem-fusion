@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Self-reflection: one unattended Claude Code run that reviews the day's work and the
 # whole memory store, improves the rules, and measures yesterday's improvements.
-# Schedule it daily (launchd or cron; see references/reflect.md). Configuration, all optional:
+# Started by `mfl reflect`, or by the hooks when enough was learned (references/reflect.md). Configuration, all optional:
 #   SR_HOME     working folder: PROMPT.md, log.md, logs/       (~/.local/share/mem-fusion/self-reflection)
 #   SR_TARGETS  files under ~/.claude the run may change, besides the ledger and memory ("CLAUDE.md")
 #   SR_EDIT     extra paths outside ~/.claude it may edit, as permission globs, space-separated
@@ -22,6 +22,7 @@ for t in $TARGETS; do [[ -f $C/$t ]] && { mkdir -p stage/claude/${t:h}; cp $C/$t
 LEDGER=${MFL_LESSONS:-$C/mem-fusion/lessons.md}; cp $LEDGER stage/lessons.md
 for d in $C/projects/*/memory(N/); do m=($d/*.md(N)); (( $#m )) && cp -R $d stage/memory/${d:h:t}; done
 EDIT=("Edit(/$SR/log.md)" "Edit(/$SR/PROMPT.md)" "Edit(/$SR/stage/**)"); for e in ${=SR_EDIT}; do EDIT+=("Edit(/$e)"); done
+export MFL_REFLECT_RUNNING=1   # the run's own session must not start another run from its hooks
 PROMPT=$(sed -e "s#{{SR_HOME}}#$SR#g" -e "s#{{REPO}}#$REPO#g" PROMPT.md)
 claude -p "$PROMPT" --allowedTools "ToolSearch" "Skill" "Read" "Grep" "Glob" "${EDIT[@]}" \
   "Bash(python3 -I $SKILL/scripts/digest.py:*)" "Bash(python3 -I $AUDIT:*)" "Bash($REPO/bin/mfl pending list:*)" "Bash(date:*)" \

@@ -2,12 +2,13 @@
 
 What has shipped, what is on `main` waiting for a number, and what is planned. This file is corrected at every release: the release gets a row with its date, its item leaves the plan, and anything the build showed to be wrong is fixed here. `CHANGELOG.md` has the detail of each release and the steps to upgrade to it.
 
-Last updated: 2026-12-16, at release 1.3.2.
+Last updated: 2026-12-16, at release 1.3.3.
 
 ## Releases
 
 | Version | Released | What it was |
 |---|---|---|
+| 1.3.3 | 2026-12-16 | Lesson guards: a lesson's `guard` line holds a matching tool call once, with the rule as the reason. The first piece of "enforce at the point of use" |
 | 1.3.2 | 2026-12-16 | Self-reflection starts itself when enough was learned (a count of new or changed memories and lessons), at most once a day, with no scheduled job; `mfl reflect` |
 | 1.3.1 | 2026-12-16 | Every skill folded into the one `mem-fusion` skill; the changelog became the upgrade procedure |
 | 1.3.0 | 2026-12-15 | `mfl mcp` for assistants without hooks: install steps for Grok Bot and a package for Claude Desktop |
@@ -22,13 +23,13 @@ Last updated: 2026-12-16, at release 1.3.2.
 
 ## On main, not yet released
 
-- **Lesson guards** (landed 2026-12-16, #29). A lesson's optional `guard` line makes the PreToolUse hook hold a matching tool call once, with the rule as the reason; the same call sent again goes through. First piece of "enforce at the point of use". Not yet tried in a live session.
+Nothing.
 
 ## Planned, in order
 
 | Planned as | Work | State |
 |---|---|---|
-| 1.4 | Enforce at the point of use: lesson guards, recurrence detection, subagent coverage, plugin packaging (§6) | Guards are on main; the rest is not started |
+| 1.4 | Enforce at the point of use, the rest: recurrence detection, subagent coverage, plugin packaging (§6) | Lesson guards shipped early as 1.3.3; the rest is not started |
 | alongside 1.4 | Prove it: an outcome dashboard and published Corrected-Once results (§6) | Benchmark shipped in 1.2.0; the rest is not started |
 | 1.5 | Trust the store: freshness, validate before use, contradiction flags, privacy scan for memories (§6) | Not started |
 | takes a number when built | Replication between agents that each run mem-fusion ([design](docs/design/replicated-memory.md)) | Designed 2026-12-16, not built; open questions in the design's §14 |
@@ -187,13 +188,14 @@ One user works anywhere, in as many sessions as they like, and memory follows wi
 
 Sharing memory between different people is a separate design that builds on this one.
 
-### 1.4: enforce at the point of use (guards on main 2026-12-16; the rest planned)
+### 1.4: enforce at the point of use (guards shipped as 1.3.3, 2026-12-16; the rest planned)
 
 The top problem is a rule that was in context and still not followed. The fix that users and lesson-reflex point to is to fire the rule at the moment of action.
 
-- **Done on main (2026-12-16, not yet in a release): PreToolUse lesson guard.** A lesson gains an optional `guard:` line, a tool and a pattern on the tool input. On a match the hook holds that one call and gives the rule as the reason; the same call sent again goes through, once per lesson per session.
+- **Shipped as 1.3.3 (2026-12-16): PreToolUse lesson guard.** A lesson gains an optional `guard:` line, a tool and a pattern on the tool input. On a match the hook holds that one call and gives the rule as the reason; the same call sent again goes through, once per lesson per session.
   - *Corrected from the first plan,* which injected the rule as `additionalContext` and allowed the call: Claude Code delivers that context with the tool result, after the action has run, so the rule would arrive too late.
   - Cut, and not planned unless guards prove too weak: a per-lesson `block` or `ask` mode, and a vector-similarity fallback when the pattern does not match.
+  - Tried in a live headless session: held once, rule applied, retry allowed.
   - Measured: 200 guards add about 7 ms to a tool call when nothing matches (ceiling 30 ms).
 - **Recurrence detection.** When a correction arrives and its nearest lesson scores above a threshold, the Stop hook raises that lesson's `seen` count itself. A recurring promoted lesson is flagged as "home failed", as the skill already describes. This produces the north-star metric automatically.
 - **SubagentStart coverage.** Inject the live rules and the lessons matching the subagent's task prompt, with a setting to turn it off for subagents that should start fresh.

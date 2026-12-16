@@ -75,6 +75,8 @@ mem-fusion ▸ ERROR in UserPromptSubmit: … (see ~/.local/share/mem-fusion/log
 - **Ranking:** a lesson goes ahead of a memory that ties with it. `project` and `reference` memories lose a little rank with age (half-lives 120 and 365 days, at most 4% of the score), enough to put the newer of two items on one topic first. Retired and superseded items are never returned.
 - **Ollama down:** search falls back to keyword hits, and missing vectors are filled in on the next run.
 
+**A rule can fire at the action it is about (1.3.3).** A lesson may carry a `guard` line, `<Tool> ~ <regular expression>`, for example `Bash ~ git push .*--force`. When a session is about to make a matching tool call, the `PreToolUse` hook holds that one call and gives the rule as the reason; the same call sent again goes through. Once per lesson per session, about 7 ms for 200 guards, and off until a lesson has a guard.
+
 **The skill tells Claude what to do with what the hooks surface.** The bundled `skills/mem-fusion/` defines the same-turn correction protocol (fix the work, find the cause, record the lesson), the ledger format, rules for keeping claims sourced, and memory hygiene. It includes a read-only audit, `skills/mem-fusion/scripts/audit_memory.py`.
 
 Its optional parts are listed under [The skill](#the-skill).

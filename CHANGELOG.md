@@ -56,20 +56,32 @@ Rules that hold in every upgrade:
 
 ## [Unreleased]
 
+### Upgrade to the unreleased state
+
+Nothing beyond the pull.
+
+---
+
+## [1.3.3] — 2026-12-16
+
+Lesson guards: a rule can be shown at the moment of the tool call it is about. 238 tests.
+
 ### Added
-- **Lesson guards: a rule shown at the moment of the action it is about.** A lesson may carry one optional line, `- **guard:** <Tool> ~ <regular expression>` (for example `Bash ~ git push .*--force`, or `Edit|Write ~ \.env$`). When a session is about to make a tool call that matches, the PreToolUse hook holds that one call and gives the rule as the reason; the same call sent again goes through. Once per lesson per session; only live lessons; a workstream lease still wins. The expression is searched, ignoring case, in the command (Bash), the file path (Edit, Write, MultiEdit, NotebookEdit) or the whole input as JSON (other tools). The audit rejects an expression that does not compile or is over 300 characters and warns on one that matches everything; a slow expression is cut off after 50 ms and the call allowed. 200 guards add about 7 ms to a tool call. No lesson has a guard until you add one. (#29)
+- **Lesson guards: a rule shown at the moment of the action it is about.** A lesson may carry one optional line, `- **guard:** <Tool> ~ <regular expression>` (for example `Bash ~ git push .*--force`, or `Edit|Write ~ \.env$`). When a session is about to make a tool call that matches, the PreToolUse hook holds that one call and gives the rule as the reason; the same call sent again goes through. Once per lesson per session; only live lessons; a workstream lease still wins. The expression is searched, ignoring case, in the command (Bash), the file path (Edit, Write, MultiEdit, NotebookEdit) or the whole input as JSON (other tools). The audit rejects an expression that does not compile or is over 300 characters and warns on one that matches everything; a slow expression is cut off after 50 ms and the call allowed. 200 guards add about 7 ms to a tool call. No lesson has a guard until you add one. Tried in a live headless session: the call was held once, the model applied the rule, and the same call then went through. (#29)
 
 ### Changed
 - The roadmap moved from `docs/ROADMAP.md` and the README to `ROADMAP.md` at the top of the repository. It opens with every release and its date, what is on `main` without a number, and the plan, and it is corrected at every release.
 
-### Upgrade to the unreleased state
+### Upgrade to 1.3.3
+
+From 1.3.2.
 
 | Surface | Steps |
 |---|---|
-| Claude Code | Run `~/code/mem-fusion/bin/mfl index` once, which writes `guards.json` in the data folder. Nothing changes until a lesson is given a `guard` line |
+| Claude Code | Run `~/code/mem-fusion/bin/mfl index` once, which writes `guards.json` in the data folder. Nothing changes until a lesson is given a `guard` line. To add one, put `- **guard:** <Tool> ~ <regular expression>` in a lesson whose rule is about one recognizable action, then run the audit; the guard is live after the next index run (the end of the turn) |
 | Claude Desktop, Grok Bot | Nothing beyond the pull. There is no PreToolUse hook there, so guards do not fire |
 
-Check: the test suite reports 238 tests, all passing.
+Check: `guards.json` exists in the data folder (`~/.local/share/mem-fusion/` unless `MFL_DATA_DIR` is set) and holds `[]` or one entry per guarded live lesson. The test suite reports 238 tests, all passing.
 
 ---
 

@@ -102,7 +102,7 @@ Merge these into `~/.claude/settings.json`, keeping any hooks you already have:
 }}
 ```
 
-`PreToolUse` and `SessionEnd` support concurrent sessions (1.1). The guard blocks a write to a file or page that another session has claimed, and renews this session's own claims. It costs about 40 ms per matched tool call, mostly interpreter start-up; read-only tools are left out of the matcher. `SessionEnd` releases a closing session's claims.
+`PreToolUse` and `SessionEnd` support concurrent sessions (1.1). The guard blocks a write to a file or page that another session has claimed, and renews this session's own claims. It costs about 40 ms per matched tool call, mostly interpreter start-up; read-only tools are left out of the matcher. `SessionEnd` releases a closing session's claims. Since 1.3.3 the same `PreToolUse` hook also runs lesson guards: a lesson with a `guard` line holds a matching call once and shows its rule. Guards see only the tools in the matcher above, so a guard on a tool that is not listed there never fires.
 
 Check the JSON, then try one hook by hand:
 
@@ -120,7 +120,7 @@ Start a new Claude Code session, or open `/hooks` in the current one to reload. 
 - **At session start:** `mem-fusion ▸ active · N items indexed · R rules loaded · 0 pending correction(s) · vectors ok`
 - **On every prompt:** `recalled …`, `searched N items · no new match`, or `correction detected → record this turn`
 - **At the end of every turn:** `stored N update(s)` or `nothing new to store`
-- **Only when it acts:** `blocked a write: held by session …` when the guard stops a write to something another session has claimed
+- **Only when it acts:** `blocked a write: held by session …` when the guard stops a write to something another session has claimed; `held a call once to show L-00NN` when a lesson guard fires
 
 `ERROR in <hook>` points to `~/.local/share/mem-fusion/logs/mfl.log`. A hook never blocks Claude Code: when one fails, you see the error and the session carries on.
 

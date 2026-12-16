@@ -14,7 +14,8 @@ Prints JSON:
   flagged corrections and tool errors. A turn that a resumed or forked session
   repeats in a second file is counted once. Text injected into a turn before it
   has replied (a skill reload, a hand-back) stays part of that turn; a prompt
-  nobody typed that arrives later in a user's session is marked `injected`. A
+  nobody typed that arrives later in a user's session is marked `injected`, and so
+  is a background task's notification that arrives after the reply. A
   reply goes to the prompt its record descends from, not to the latest prompt. A turn still running when the digest
   is made is marked `open`: its last text is a progress note, not a final reply,
   so it is left out of the reply-length metrics and counted in `turns_open`.
@@ -95,8 +96,13 @@ for f in sorted(root.glob("*/*.jsonl")):
         # writing one session file interleave their lines, so "the latest prompt" is not
         # always the prompt a reply answers. Records with no known parent fall back to it.
         mine = owner[par] if par in owner else cur
-        if raw is not None and not raw.lstrip().startswith("<"):
-            text = clean_user_text(raw).strip()
+        # A background task's notification that arrives after the reply opens a turn of
+        # its own; otherwise the reply to it overwrites the reply to the user's prompt.
+        event = (raw is not None and not human and mine is not None and bool(mine["reply"])
+                 and ((d.get("origin") or {}).get("kind") == "task-notification"
+                      or raw.lstrip().startswith("<task-notification")))
+        if raw is not None and (event or not raw.lstrip().startswith("<")):
+            text = "(task notification)" if event else clean_user_text(raw).strip()
             if not text:
                 continue
             if not human and mine is not None and not mine["reply"]:
@@ -183,7 +189,13 @@ def appended_after(p):
     a = _ASOF.search(text)
     if not a:
         return None
-    later = [d for l in text.splitlines() if (s := _SECTION_DATE.match(l)) and (d := s.group(1)) > a.group(1)]
+    lines = text.splitlines()
+    later = [d for l in lines if (s := _SECTION_DATE.match(l)) and (d := s.group(1)) > a.group(1)]
+    # A dated bullet as the file's last line was appended, even when the session also
+    # moved as_of to the same day: the line it changed above still says the old thing.
+    tail = next((l for l in reversed(lines) if l.strip()), "")
+    if (s := re.match(r"^- \D{0,20}?(\d{4}-\d{2}-\d{2})", tail)):
+        later.append(s.group(1))
     return max(later) if later else None
 for d in sorted(root.glob("*/memory")):
     files = [p for p in d.glob("*.md") if p.name != "MEMORY.md"]

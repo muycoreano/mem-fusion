@@ -59,13 +59,10 @@ Rules that hold in every upgrade:
 Planned as 1.3.1: one skill.
 
 ### Changed
-<<<<<<< HEAD
 - **One skill, `mem-fusion`, holds every capability.** `be-creative`, `self-reflection` and `mem-fusion-dev` are no longer separate skills: each is a part of `skills/mem-fusion/`, read only when it is asked for (`references/creative.md`, `references/reflect.md`, `references/dev.md`). One link installs everything. The skill's description covers all of their triggers, and `/mem-fusion <capability>` starts one by name: `audit`, `upgrade`, `creative`, `reflect`, `dev`.
 - **`/be-creative <problem>` is now `/mem-fusion creative <problem>`.** The prompt hook answers to the new command only.
 - **The self-reflection runner moved** from `skills/self-reflection/scripts/run.sh` to `skills/mem-fusion/scripts/reflect.sh`; `digest.py` sits beside it and the two templates are in `skills/mem-fusion/templates/`.
-=======
 - `UPGRADE.md` is renamed `UPGRADE-TO-V1.x-FROM-V0.x.md`, which says what it is for: the one-time move from v0.x. Every other upgrade is in this file.
->>>>>>> main
 - **`CHANGELOG.md` is the upgrade procedure.** It opens with the steps an AI agent follows to upgrade an install, and every version now ends with an "Upgrade to" section: what to do on each surface, which steps are the user's, and how to check the result. `INSTALL.md` sends an existing install here in place of reinstalling.
 
 ### Removed

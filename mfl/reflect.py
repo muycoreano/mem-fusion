@@ -114,21 +114,31 @@ def take_lock() -> bool:
     is older than two hours, is removed and tried for once more."""
     path = lock_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    for _ in range(2):
-        try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
-            if lock_is_live():
-                return False
+    # The lock must never exist without its owner's id in it: a second caller that read an empty
+    # lock would take it for a dead one and remove it. So the id is written to a private file
+    # first, and linking that file into place is the one atomic step that takes the lock.
+    mine = path.with_name(f"reflect.lock.{os.getpid()}.new")
+    fd = os.open(mine, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(str(os.getpid()))
+    try:
+        for _ in range(2):
             try:
-                os.unlink(path)
-            except OSError:
-                pass
-            continue
-        with os.fdopen(fd, "w") as f:
-            f.write(str(os.getpid()))
-        return True
-    return False
+                os.link(mine, path)
+                return True
+            except FileExistsError:
+                if lock_is_live():
+                    return False
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+        return False
+    finally:
+        try:
+            os.unlink(mine)
+        except OSError:
+            pass
 
 
 def hand_lock_to(pid: int) -> None:

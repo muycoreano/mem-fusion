@@ -382,6 +382,23 @@ class TestTheDefaultCostsNothing(unittest.TestCase):
             self.assertTrue(reflect.started_today(st))          # not retried all day
             self.assertFalse(reflect.lock_path().exists())
 
+    def test_forty_processes_racing_for_the_lock_one_wins(self):
+        # A lock that exists before its owner's id is in it gets removed as dead by the next caller.
+        import tempfile
+        d = Path(tempfile.mkdtemp())
+        code = ("import sys, time; sys.path.insert(0, sys.argv[1]); from pathlib import Path\n"
+                "from mfl import config, reflect\nconfig.DATA_DIR = Path(sys.argv[2])\n"
+                "while time.time() < float(sys.argv[3]): pass\n"
+                "won = reflect.take_lock(); print(int(won)); time.sleep(1.5 if won else 0)\n")
+        for _ in range(3):
+            go = str(time.time() + 1.0)
+            procs = [subprocess.Popen([sys.executable, "-I", "-c", code, str(ROOT), str(d), go], stdout=subprocess.PIPE,
+                                      text=True) for _ in range(40)]
+            wins = sum(int(p.communicate(timeout=30)[0]) for p in procs)
+            self.assertEqual(wins, 1)
+            (d / "reflect.lock").unlink()
+            self.assertEqual(list(d.glob("reflect.lock.*")), [])
+
     def test_an_unknown_mode_is_off(self):
         with mock.patch.object(config, "REFLECT", "always"), \
                 mock.patch.object(reflect, "live_hashes", side_effect=AssertionError("read the index")):

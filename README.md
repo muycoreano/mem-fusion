@@ -77,7 +77,7 @@ mem-fusion ▸ ERROR in UserPromptSubmit: … (see ~/.local/share/mem-fusion/log
 
 **The skill tells Claude what to do with what the hooks surface.** The bundled `skills/mem-fusion/` defines the same-turn correction protocol (fix the work, find the cause, record the lesson), the ledger format, rules for keeping claims sourced, and memory hygiene. It includes a read-only audit, `skills/mem-fusion/scripts/audit_memory.py`.
 
-Optional skills that build on this are listed under [Skills](#skills).
+Its optional parts are listed under [The skill](#the-skill).
 
 **It is built to run for years.**
 
@@ -131,11 +131,11 @@ Hook timeouts are 15 s (SessionStart), 5 s (UserPromptSubmit) and 10 s (Stop). S
 
 Vector search is exact brute force: about 85 ms at 100k live items and 170 ms at 200k. Past a few hundred thousand items, a binary-quantized first pass would roughly halve it; below that, it isn't worth the extra table.
 
-**Tests.** 184 hermetic tests, no Ollama needed: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests`. They include the quality gate: recall, accuracy, learning, scale and parallel sessions are measured on a labeled corpus and must stay within `eval/quality/thresholds.json`. The full scorecard is `python -I eval/quality/run.py`; see [TEST-RESULTS.md](TEST-RESULTS.md#quality-suite-2026-12-13).
+**Tests.** 190 hermetic tests, no Ollama needed: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests`. They include the quality gate: recall, accuracy, learning, scale and parallel sessions are measured on a labeled corpus and must stay within `eval/quality/thresholds.json`. The full scorecard is `python -I eval/quality/run.py`; see [TEST-RESULTS.md](TEST-RESULTS.md#quality-suite-2026-12-13).
 
 ## Roadmap
 
-The full roadmap, with the research behind it, is in [docs/ROADMAP.md](docs/ROADMAP.md). In short: 1.0.3 fixed correction false alarms and compaction loss; 1.1.0 shipped concurrent sessions, the first step of replicated memories, described below; 1.2.0 shipped a quality suite, recall and detector fixes, and a benchmark of whether corrections stick. 1.3.0 shipped `mfl mcp` for assistants without hooks, with install steps for Grok Bot and a package for Claude Desktop. Planned, in order: 1.4 lessons enforced at the point of use (PreToolUse guards, recurrence detection, subagent coverage, plugin packaging); 1.5 freshness checks and contradiction flags. Version numbers only go forward.
+The full roadmap, with the research behind it, is in [docs/ROADMAP.md](docs/ROADMAP.md). In short: 1.0.3 fixed correction false alarms and compaction loss; 1.1.0 shipped concurrent sessions, the first step of replicated memories, described below; 1.2.0 shipped a quality suite, recall and detector fixes, and a benchmark of whether corrections stick. 1.3.0 shipped `mfl mcp` for assistants without hooks, with install steps for Grok Bot and a package for Claude Desktop. 1.3.1 folded every skill into the one `mem-fusion` skill and made the changelog the upgrade procedure. Planned, in order: 1.4 lessons enforced at the point of use (PreToolUse guards, recurrence detection, subagent coverage, plugin packaging); 1.5 freshness checks and contradiction flags. Version numbers only go forward.
 
 ### Replicated memories (in progress)
 
@@ -152,22 +152,23 @@ Sharing memory between different people is a separate, later design built on thi
 
 No server, daemon, network code or new dependency. The design estimates about 215 lines of code.
 
-## Skills
+## The skill
 
-`skills/` holds Claude Code skills that make use of mem-fusion. Each is a folder with a `SKILL.md`; install one by linking it into `~/.claude/skills/`:
+`skills/mem-fusion/` is the one Claude Code skill. Link it once and every capability is there:
 
 ```
-ln -s ~/code/mem-fusion/skills/<name> ~/.claude/skills/<name>
+ln -s ~/code/mem-fusion/skills/mem-fusion ~/.claude/skills/mem-fusion
 ```
 
-| Skill | Required | What it does |
-|---|---|---|
-| [`mem-fusion`](skills/mem-fusion/SKILL.md) | Yes | Tells Claude what to do with what the hooks surface. It covers the same-turn correction protocol (fix the work, find the cause, record the lesson), the lessons-ledger format, keeping claims sourced, and memory hygiene. It ships the read-only audit (`scripts/audit_memory.py`), which the indexer also uses to parse the ledger, and `lessons.template.md` to start a ledger from. |
-| [`self-reflection`](skills/self-reflection/SKILL.md) | No | A daily unattended run that reads the day's sessions and the whole memory store (ledger, memories, CLAUDE.md, skills), finds what cost the user most, and fixes the rules itself. Each fix carries a criterion that the next run scores; a fix that misses twice is undone or replaced. Edits are made to staged copies, audited, backed up and then installed. Ships `scripts/digest.py` (session and store metrics), `scripts/run.sh` (the runner) and a prompt template. |
-| [`be-creative`](skills/be-creative/SKILL.md) | No | **Experimental.** Typed as `/be-creative <problem>`; Claude never starts it. For that one prompt, recall is turned inside out: mem-fusion injects memories that are *unrelated* to the problem (a random sample, minus keyword matches, kept from the 70th to 95th percentile of distance, spread across types, not repeated for 14 days), and Claude builds ideas by applying each memory's underlying principle to the problem. Lessons are not applied in this mode, and nothing is saved unless the user says "save". About 60 ms at 100,000 memories. `mfl far "<problem>"` gives the same set from the command line. |
-| [`mem-fusion-dev`](skills/mem-fusion-dev/SKILL.md) | No | For contributors. Two sessions develop the codebase together: an architect that designs, writes briefs, reviews and lands every change, and an engineer that builds one brief at a time in its own worktree. Each task is a workstream that holds the brief, the steps and the review findings; the worktree is its resource, so the write guard keeps each role out of the other's step. |
+| Capability | What it does |
+|---|---|
+| Core (`SKILL.md`) | Tells Claude what to do with what the hooks surface: the same-turn correction protocol (fix the work, find the cause, record the lesson), the lessons-ledger format, keeping claims sourced, memory hygiene, and working alongside other sessions. Ships the read-only audit (`scripts/audit_memory.py`), which the indexer also uses to parse the ledger, and `lessons.template.md` to start a ledger from |
+| Upgrade | `/mem-fusion upgrade` follows [CHANGELOG.md](CHANGELOG.md), where every version ends with its own upgrade steps |
+| Self-reflection (`references/reflect.md`) | Optional. A daily unattended run that reads the day's sessions and the whole memory store, finds what cost the user most, and fixes the rules itself. Each fix carries a criterion that the next run scores; a fix that misses twice is undone or replaced. Ships `scripts/digest.py`, `scripts/reflect.sh` and two templates |
+| Creative mode (`references/creative.md`) | **Experimental.** Typed as `/mem-fusion creative <problem>`; Claude never starts it. For that one prompt, mem-fusion injects memories that are *unrelated* to the problem, and Claude builds ideas by applying each memory's underlying principle to it. Lessons are not applied in this mode, and nothing is saved unless the user says "save". `mfl far "<problem>"` gives the same set from the command line |
+| Development roles (`references/dev.md`) | For contributors. Two sessions develop the codebase together: an architect that designs, writes briefs, reviews and lands every change, and an engineer that builds one brief at a time in its own worktree |
 
-A skill in this folder is written for any user: no personal names, paths or domain data.
+The skill is written for any user: no personal names, paths or domain data.
 
 ## License
 

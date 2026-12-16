@@ -24,7 +24,7 @@ Text is trimmed; nothing is written anywhere.
 import calendar, json, sys, time
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[3]          # skills/self-reflection/scripts -> repo
+REPO = Path(__file__).resolve().parents[3]          # skills/mem-fusion/scripts -> repo
 sys.path.insert(0, str(REPO))
 try:
     from mfl.capture import detect, clean_user_text

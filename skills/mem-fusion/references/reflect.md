@@ -1,13 +1,8 @@
----
-name: self-reflection
-description: Optional mem-fusion add-on. A daily, unattended self-review in which Claude reads the day's sessions and its whole memory store, finds what cost the user most, fixes the rules itself, and scores each fix the next day against a stated criterion. Use it when the user asks to set up, run, tune or read the self-reflection job or its log, asks "how are you improving", "what did you learn", or wants Claude to review and improve its own work on a schedule.
----
-
 # Self-reflection
 
 mem-fusion makes sure a correction is recorded and brought back when it matters. Self-reflection closes the loop: once a day it checks whether the recorded rules actually changed behavior, and changes them when they didn't. Every improvement carries a criterion, and the next run scores it. An improvement that misses twice is undone or replaced, not repeated.
 
-It is optional and needs the mem-fusion skill and hooks installed.
+Part of the mem-fusion skill. It is optional and needs the hooks installed. Use this file when the user asks to set up, run or change self-reflection, and during the run itself.
 
 ## The daily loop
 
@@ -44,7 +39,7 @@ A count target ("≤ 2 long replies") fits the day it was set on. On a day with 
 
 ## Why staged copies
 
-An unattended Claude Code run can't write under `~/.claude`. So `run.sh` copies the files the run may change (the ledger, every non-empty memory folder, and any `SR_TARGETS` such as `CLAUDE.md` or a skill) into `stage/`. Claude edits those, and after the run `run.sh`:
+An unattended Claude Code run can't write under `~/.claude`. So `reflect.sh` copies the files the run may change (the ledger, every non-empty memory folder, and any `SR_TARGETS` such as `CLAUDE.md` or a skill) into `stage/`. Claude edits those, and after the run `reflect.sh`:
 1. audits every staged memory folder with the ledger;
 2. if the audit passes, backs up each live file it will replace to `logs/backup-<date>/`;
 3. installs what changed.
@@ -57,7 +52,7 @@ The stage is a snapshot. A session open during the run can add to a live memory 
 
 ```
 mkdir -p ~/.local/share/mem-fusion/self-reflection
-~/code/mem-fusion/skills/self-reflection/scripts/run.sh     # first run creates PROMPT.md and log.md there, then runs
+~/code/mem-fusion/skills/mem-fusion/scripts/reflect.sh     # first run creates PROMPT.md and log.md there, then runs
 ```
 
 `PROMPT.md` in the working folder is yours to edit: add what this user cares about, the files the run may change, and where to publish the log (step 6). The runner fills `{{SR_HOME}}` and `{{REPO}}`.
@@ -71,10 +66,10 @@ Configuration, all optional:
 | `SR_EDIT` | none | Other paths it may edit in place, as permission globs |
 | `SR_TOOLS` | none | Extra tools to allow, e.g. a docs connector's read and update tools to publish the log |
 
-Schedule it daily. On macOS, a launchd agent (`~/Library/LaunchAgents/<label>.plist`) with `ProgramArguments` set to `run.sh` and a `StartCalendarInterval` of one evening time; launchd runs a missed job when the machine wakes. Elsewhere, cron:
+Schedule it daily. On macOS, a launchd agent (`~/Library/LaunchAgents/<label>.plist`) with `ProgramArguments` set to `reflect.sh` and a `StartCalendarInterval` of one evening time; launchd runs a missed job when the machine wakes. Elsewhere, cron:
 
 ```
-7 21 * * *  SR_HOME=$HOME/.local/share/mem-fusion/self-reflection $HOME/code/mem-fusion/skills/self-reflection/scripts/run.sh
+7 21 * * *  SR_HOME=$HOME/.local/share/mem-fusion/self-reflection $HOME/code/mem-fusion/skills/mem-fusion/scripts/reflect.sh
 ```
 
 Pick an evening time so the day's sessions are in. It can also be run by hand instead of on a schedule: the digest window is the time since the last entry, so nothing is skipped or reviewed twice.

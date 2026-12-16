@@ -56,7 +56,7 @@ What users say works: **enforcement over prose** (hooks rather than instructions
 4. **Lesson propagation into subagents.**
 5. Scanning memories for personal data before they're stored.
 6. **Evals of task outcomes** instead of chat Q&A. LoCoMo and LongMemEval measure chat question-answering. MERIT (2026) found agents act on a correctly retrieved fact only 55% of the time, and none of the benchmarks measures "stopped repeating a corrected mistake".
-7. Divergent retrieval (`/be-creative`): no other tool does it.
+7. Divergent retrieval (`/mem-fusion creative`): no other tool does it.
 
 **Where mem-fusion is already different:**
 - It augments the native memory files instead of keeping a parallel store.
@@ -188,7 +188,7 @@ Every memory tool publishes chat Q&A scores. None publishes whether the agent st
 
 ### Experimental track
 
-`/be-creative` and the [creative-memory proposals](design/creative-memory.md) stay behind an experimental flag. Run the novelty meter (proposal 1) before building anything else from that design, and expand only if the meter shows ideas that are both new and kept.
+`/mem-fusion creative` and the [creative-memory proposals](design/creative-memory.md) stay behind an experimental flag. Run the novelty meter (proposal 1) before building anything else from that design, and expand only if the meter shows ideas that are both new and kept.
 
 ## 7. Non-goals
 

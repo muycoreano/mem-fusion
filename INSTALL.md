@@ -47,9 +47,9 @@ The index is fixed at 768 dimensions (`VECTOR_DIM` in `mfl/config.py`), which ma
 
 `bin/mfl` re-runs itself under the venv, so you can call it with any `python3`.
 
-## 3. Skill and lessons ledger
+## 3. The skill and the lessons ledger
 
-mem-fusion ships a Claude Code skill, `skills/mem-fusion/`, that tells Claude what to do with what the hooks surface: record a correction as a lesson in the same turn, keep memory files clean, and keep claims sourced. Install it with a symlink, so `git pull` updates it, and create your ledger from the template. The ledger is kept outside the repo because it is yours:
+mem-fusion ships **one** Claude Code skill, `skills/mem-fusion/`. Everything an assistant does with mem-fusion is in it, so there is one link to make and nothing to choose. Install it with a symlink, so a pull updates it, and create your ledger from the template. The ledger is kept outside the repo because it is yours:
 
 ```bash
 ln -s ~/code/mem-fusion/skills/mem-fusion ~/.claude/skills/mem-fusion
@@ -59,17 +59,18 @@ cp -n ~/code/mem-fusion/skills/mem-fusion/lessons.template.md ~/.claude/mem-fusi
 
 `cp -n` never overwrites an existing ledger. Check the setup with `python3 -I ~/.claude/skills/mem-fusion/scripts/audit_memory.py`.
 
-Optional: the self-reflection skill, a daily unattended review that improves the rules and measures the result. Link it beside the core skill; its `SKILL.md` covers configuration and scheduling:
+`SKILL.md` holds what every session needs, and loads the rest only when it is asked for:
 
-```
-ln -s ~/code/mem-fusion/skills/self-reflection ~/.claude/skills/self-reflection
-```
+| Capability | How it starts | Where it lives in the skill | Extra setup |
+|---|---|---|---|
+| Corrections, the lessons ledger, sourced claims, memory hygiene, working alongside other sessions | On its own: a correction, a `<mem-fusion-correction>` note, "remember this" | `SKILL.md` | None |
+| Audit | "audit my memory", or `/mem-fusion audit` | `scripts/audit_memory.py` | None |
+| Upgrade | "upgrade mem-fusion", or `/mem-fusion upgrade` | Follows [CHANGELOG.md](CHANGELOG.md) | None |
+| Creative mode (experimental): distant memories in place of close ones, for one prompt | Typed by the user only: `/mem-fusion creative <problem>` | `references/creative.md` | None; the hook support is built in |
+| Self-reflection: a daily unattended review that improves the rules and scores each change the next day | "set up self-reflection", `/mem-fusion reflect`, or its scheduled run | `references/reflect.md`, `scripts/digest.py`, `scripts/reflect.sh`, `templates/` | Optional. A folder of your own and a scheduled job; `references/reflect.md` has the steps |
+| Development roles: an architect session and an engineer session building mem-fusion itself | "you are the architect", "you are the engineer", or `/mem-fusion dev` | `references/dev.md` | For contributors |
 
-Optional and experimental: `/be-creative`, which recalls distant memories instead of close ones for one prompt, to force new ideas. The hook support is built in; link the skill to enable the command:
-
-```
-ln -s ~/code/mem-fusion/skills/be-creative ~/.claude/skills/be-creative
-```
+There are no other skills to link. If `~/.claude/skills/` still has `be-creative`, `self-reflection` or `mem-fusion-dev` from a version before 1.3.1, this is an existing install: follow [Upgrading](#upgrading), which removes them.
 
 ## 4. Sources
 
@@ -419,4 +420,4 @@ rm -rf /workspace/mem-fusion-store
 
 ## Uninstall
 
-Remove the mem-fusion extension in Claude Desktop (Settings > Extensions) and its text from Instructions for Claude, if you installed them. Remove the five `mfl hook` entries from `~/.claude/settings.json`, then `rm ~/.claude/skills/mem-fusion` and `rm -rf ~/.local/share/mem-fusion ~/code/mem-fusion`. Optionally run `ollama rm nomic-embed-text`. Your memory files and your ledger (`~/.claude/mem-fusion/lessons.md`) are left in place; delete them only if you want your lessons gone.
+Remove the mem-fusion extension in Claude Desktop (Settings > Extensions) and its text from Instructions for Claude, if you installed them. Remove the five `mfl hook` entries from `~/.claude/settings.json`, then `rm ~/.claude/skills/mem-fusion` (the one skill link), remove the self-reflection scheduled job if you made one, and `rm -rf ~/.local/share/mem-fusion ~/code/mem-fusion`. Optionally run `ollama rm nomic-embed-text`. Your memory files and your ledger (`~/.claude/mem-fusion/lessons.md`) are left in place; delete them only if you want your lessons gone.

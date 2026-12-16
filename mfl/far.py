@@ -1,4 +1,4 @@
-"""Distant-memory retrieval for /be-creative (experimental).
+"""Distant-memory retrieval for creative mode, `/mem-fusion creative` (experimental).
 
 Normal recall returns the memories closest to a prompt. far() returns live items that are
 far from it but substantial, and far from each other, as stimuli for forced connections:

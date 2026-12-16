@@ -1,5 +1,7 @@
 # Design: the creativity skill (`/be-creative`)
 
+*Since 1.3.1 this is creative mode inside the one mem-fusion skill: the command is `/mem-fusion creative <problem>`, the instructions are `skills/mem-fusion/references/creative.md`, and there is no separate skill to link. The text below is the original design and keeps the old names.*
+
 *Status: built 2026-12-10 (`mfl/far.py`, hook branch, `mfl far`, `skills/be-creative/`). Experimental: the skill says so every time it runs.*
 
 **As built:** rather than listing every id, the sample comes from a random draw of row ids, so the cost stays flat as the store grows. Spreading is capped at 200 items of the band. Measured: 13 ms at 10,000 memories and 59 ms at 100,000 (synthetic store, `eval/scale_bench.py`), against about 50 ms targeted; normal recall takes 148 ms at 100,000.

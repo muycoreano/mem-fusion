@@ -1,6 +1,6 @@
 ---
 name: mem-fusion
-description: Correction capture and long-term memory discipline for Claude Code, working with the mem-fusion hooks. Use it the moment the user corrects you or repeats themselves ("that's wrong", "no", "I told you before", "you keep doing this", "stop"), when a `<mem-fusion-correction>` note appears, when SessionStart lists pending corrections, whenever the user asks you to remember, learn, stop or improve something, for any retrospective or "what did you get wrong", and before you save, merge or delete a memory. Also use it on your own initiative when you notice you repeated an error, contradicted a memory, quoted a figure you cannot source, or found two sources that disagree. If in doubt, load it: an unrecorded correction is one the user has to make again.
+description: Correction capture and long-term memory discipline for Claude Code, working with the mem-fusion hooks. Use it the moment the user corrects you or repeats themselves ("that's wrong", "no", "I told you before", "you keep doing this", "stop"), when a `<mem-fusion-correction>` note appears, when SessionStart lists pending corrections, whenever the user asks you to remember, learn, stop or improve something, for any retrospective or "what did you get wrong", and before you save, merge or delete a memory. Also use it on your own initiative when you notice you repeated an error, contradicted a memory, quoted a figure you cannot source, or found two sources that disagree. If in doubt, load it: an unrecorded correction is one the user has to make again. It is also the one skill for everything else mem-fusion does, so load it to upgrade mem-fusion ("upgrade mem-fusion", "get the latest"), to audit memory, to set up or run self-reflection, and whenever the user assigns a mem-fusion development role ("you are the architect", "you're the engineer") or asks to brief, review or land mem-fusion work. `/mem-fusion <capability>` starts one by name: audit, upgrade, reflect, dev, creative. Creative mode is experimental and only the user starts it, by typing `/mem-fusion creative <problem>`; never begin it yourself.
 ---
 
 # mem-fusion
@@ -8,6 +8,21 @@ description: Correction capture and long-term memory discipline for Claude Code,
 Each session starts with no recollection of the last one. What the user taught you survives only if it is written somewhere a later session will read at the moment it matters. This skill is the discipline for that: notice the error, fix it now, record the cause, put the prevention rule where it will be read, and check later that it worked. The mem-fusion hooks then index what you write and bring it back on matching prompts.
 
 The test of the whole system: **the user never has to give the same correction twice.**
+
+## Capabilities
+
+This is the only mem-fusion skill. The body below is the core, which every session needs. The rest is read only when it applies: open the file named here, then follow it.
+
+| Capability | When | Read |
+|---|---|---|
+| Corrections, the ledger, sourced claims, memory hygiene, other sessions | Always: this file | (below) |
+| Audit | The user asks for a memory audit, or `/mem-fusion audit` | "Audit and review" below; run `scripts/audit_memory.py` |
+| Upgrade | The user asks to upgrade or update mem-fusion, or `/mem-fusion upgrade` | `CHANGELOG.md` at the top of the mem-fusion checkout, section "How to upgrade (for an AI agent)". Never reinstall from `INSTALL.md` to upgrade |
+| Self-reflection | The user asks to set it up, run it or change it; `/mem-fusion reflect`; or you are the unattended run | `references/reflect.md` |
+| Development roles | The user assigns architect or engineer, or asks to brief, review or land mem-fusion work; `/mem-fusion dev` | `references/dev.md` |
+| Creative mode (experimental) | Only when the prompt starts with `/mem-fusion creative` and a `<mem-fusion-far>` block arrived | `references/creative.md` |
+
+When the skill is started as `/mem-fusion <word> …`, the first word picks the row. With no word, or one that is not in the table, carry on with the core.
 
 ## Where things live
 

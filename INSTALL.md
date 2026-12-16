@@ -21,7 +21,7 @@ An existing install is upgraded from [CHANGELOG.md](CHANGELOG.md), not from this
 - **An assistant asked to upgrade, update or "get the latest" mem-fusion** opens `CHANGELOG.md` and follows its section "How to upgrade (for an AI agent)": read the installed version, pull, then run the "Upgrade to" section of every version above the installed one, oldest first, and finish with the checks it lists.
 - **Each version's section says what to do on each surface** (Claude Code, Claude Desktop, Grok Bot), which steps are the user's to approve or do, and what to check afterwards. Most versions need nothing beyond the pull.
 - **This file describes the newest version only.** When a `CHANGELOG.md` step says "as in `INSTALL.md` step N", it means this file as it is after the pull.
-- **Coming from v0.x** (Qdrant): [UPGRADE.md](UPGRADE.md) first.
+- **Coming from v0.x** (Qdrant): [UPGRADE-TO-V1.x-FROM-V0.x.md](UPGRADE-TO-V1.x-FROM-V0.x.md) first.
 
 To start one, tell the assistant: `Upgrade mem-fusion by following CHANGELOG.md, and show me each step that needs me.`
 

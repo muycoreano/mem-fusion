@@ -19,7 +19,7 @@ Paths below are the standard install's: the checkout is `~/code/mem-fusion` and 
    grep -oE '[0-9]+\.[0-9]+\.[0-9]+' ~/code/mem-fusion/mfl/__init__.py
    ```
 
-   No checkout: this is a new install, so follow [INSTALL.md](INSTALL.md) instead. No `mfl/__init__.py`, or a version below 1.0: follow [UPGRADE.md](UPGRADE.md) first, then come back here.
+   No checkout: this is a new install, so follow [INSTALL.md](INSTALL.md) instead. No `mfl/__init__.py`, or a version below 1.0: follow [UPGRADE-TO-V1.x-FROM-V0.x.md](UPGRADE-TO-V1.x-FROM-V0.x.md) first, then come back here.
 
 2. **Get the new code.** Stop and tell the user if the checkout has local changes or the pull is not a fast-forward.
 
@@ -59,9 +59,13 @@ Rules that hold in every upgrade:
 Planned as 1.3.1: one skill.
 
 ### Changed
+<<<<<<< HEAD
 - **One skill, `mem-fusion`, holds every capability.** `be-creative`, `self-reflection` and `mem-fusion-dev` are no longer separate skills: each is a part of `skills/mem-fusion/`, read only when it is asked for (`references/creative.md`, `references/reflect.md`, `references/dev.md`). One link installs everything. The skill's description covers all of their triggers, and `/mem-fusion <capability>` starts one by name: `audit`, `upgrade`, `creative`, `reflect`, `dev`.
 - **`/be-creative <problem>` is now `/mem-fusion creative <problem>`.** The prompt hook answers to the new command only.
 - **The self-reflection runner moved** from `skills/self-reflection/scripts/run.sh` to `skills/mem-fusion/scripts/reflect.sh`; `digest.py` sits beside it and the two templates are in `skills/mem-fusion/templates/`.
+=======
+- `UPGRADE.md` is renamed `UPGRADE-TO-V1.x-FROM-V0.x.md`, which says what it is for: the one-time move from v0.x. Every other upgrade is in this file.
+>>>>>>> main
 - **`CHANGELOG.md` is the upgrade procedure.** It opens with the steps an AI agent follows to upgrade an install, and every version now ends with an "Upgrade to" section: what to do on each surface, which steps are the user's, and how to check the result. `INSTALL.md` sends an existing install here in place of reinstalling.
 
 ### Removed
@@ -177,7 +181,7 @@ Verified live: with the hooks installed, an edit to a file claimed by another se
 - `docs/ROADMAP.md`: research-based roadmap (user-reported pain, the memory-tool landscape, what Anthropic is likely to absorb) and the plan for 1.0.3–1.4. The README roadmap section now summarizes it; replicas move to 1.4.
 - `/be-creative` (experimental), `skills/be-creative/`: for one prompt, the UserPromptSubmit hook injects distant memories (`mfl/far.py`) instead of recall and turns correction detection off; the skill turns them into ideas by forced connection. `mfl far "<problem>"` from the command line. Settings `MFL_FAR_K`, `MFL_FAR_SAMPLE`, `MFL_FAR_BAND`, `MFL_FAR_COOLDOWN_DAYS`, `MFL_FAR_EXCLUDE`. 13 ms at 10k memories, 59 ms at 100k.
 - `skills/self-reflection/`, an optional skill: a daily unattended run that reviews the day's sessions and the whole memory store, makes its own improvements with a criterion for each, and scores them the next day. Staged edits are audited and backed up before install.
-- `UPGRADE.md`: moving a v0.x install to 1.0. It covers backing up Qdrant, exporting memories to Markdown files with duplicates removed, removing v0.x, and updating skills and scheduled jobs that call the old MCP tools.
+- `UPGRADE-TO-V1.x-FROM-V0.x.md`: moving a v0.x install to 1.0. It covers backing up Qdrant, exporting memories to Markdown files with duplicates removed, removing v0.x, and updating skills and scheduled jobs that call the old MCP tools.
 
 ### Changed
 - `memory-replica.md` reviewed against the code (§0). The changes:
@@ -190,7 +194,7 @@ Verified live: with the hooks installed, an edit to a file claimed by another se
 - Roadmap renumbered: replicated memories and concurrent sessions are now 1.1 (released as 1.1.0–1.1.3), and enforcement, the benchmark and trust move to 1.2–1.4.
 - Design docs: `concurrent-sessions.md`, `desktop-replica.md` and `replicas-1.1.md` are removed, merged into `memory-replica.md`. README and ROADMAP 1.4 now describe the four build steps and link the merged design.
 - The bundled skill moved from `skill/` to `skills/mem-fusion/`. Re-point the link: `ln -sfn ~/code/mem-fusion/skills/mem-fusion ~/.claude/skills/mem-fusion`.
-- README reorganized: why mem-fusion, install, how it works, proof, roadmap, license. Install is two prompts to Claude that point at `INSTALL.md` and `UPGRADE.md`. Comparisons with v0.x moved here.
+- README reorganized: why mem-fusion, install, how it works, proof, roadmap, license. Install is two prompts to Claude that point at `INSTALL.md` and `UPGRADE-TO-V1.x-FROM-V0.x.md`. Comparisons with v0.x moved here.
 
 ### Fixed
 - **Second review of the 1.1.0 code (`docs/design/memory-replica.md` §0.1), 13 new tests:**
@@ -206,7 +210,7 @@ Verified live: with the hooks installed, an edit to a file claimed by another se
   - **Files:** a save keeps the file's mode and leaves no temp file on failure.
   - **Duplicate step numbers** are refused.
   - **`coord.db`** carries a schema version.
-- `UPGRADE.md` export script:
+- `UPGRADE-TO-V1.x-FROM-V0.x.md` export script:
   - `name` now equals the file name (it swapped `_` for `-`, which made the audit warn on every exported file).
   - A memory with no v0 timestamp gets the oldest date in the export instead of an empty `as_of`. An empty value fell back to the file's mtime and ranked the memory as new.
 
@@ -302,7 +306,7 @@ Check: `python3 -I ~/.claude/skills/mem-fusion/scripts/audit_memory.py --brief` 
 
 ## [1.0.0] — 2026-12-07
 
-Rewrite on sqlite-vec, replacing the v0.x Qdrant stack, Constellation P2P, connectors, the MCP server and the launchd services. **Breaking, with no backward compatibility.** v0.x memories in Qdrant are not imported automatically; the sources are now markdown files (Claude Code memory files and a lessons ledger). To move an existing install, see `UPGRADE.md`.
+Rewrite on sqlite-vec, replacing the v0.x Qdrant stack, Constellation P2P, connectors, the MCP server and the launchd services. **Breaking, with no backward compatibility.** v0.x memories in Qdrant are not imported automatically; the sources are now markdown files (Claude Code memory files and a lessons ledger). To move an existing install, see `UPGRADE-TO-V1.x-FROM-V0.x.md`.
 
 ### Why the rewrite
 - In v0.x the vector database was the only copy of the data. Files are now the source of truth and the index is derived.
@@ -326,7 +330,7 @@ Rewrite on sqlite-vec, replacing the v0.x Qdrant stack, Constellation P2P, conne
 
 ### Upgrade to 1.0.0
 
-From v0.x: follow [UPGRADE.md](UPGRADE.md). It exports the memories out of Qdrant into Markdown files, removes v0.x and repoints what called the old tools. There is no in-place upgrade.
+From v0.x: follow [UPGRADE-TO-V1.x-FROM-V0.x.md](UPGRADE-TO-V1.x-FROM-V0.x.md). It exports the memories out of Qdrant into Markdown files, removes v0.x and repoints what called the old tools. There is no in-place upgrade.
 
 A new install starts at [INSTALL.md](INSTALL.md) and needs none of the sections in this file.
 

@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "eval/quality"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import corpus  # noqa: E402
+import harness  # noqa: E402
 from mfl import config, hooks, reflect, work  # noqa: E402
 from test_e2e import E2E  # noqa: E402
 
@@ -149,8 +150,11 @@ class TestWhenARunStarts(Reflect):
                 self.a_day_passes()
                 self.learn(5, tag="later")
             before = self.runs()
-            procs = [self.s.mfl("hook", "SessionEnd", ollama_url=self.fake.url, wait=False) for _ in range(8)]
-            said = [p.communicate(json.dumps({"session_id": f"s{i}"}), timeout=60)[0] for i, p in enumerate(procs)]
+            # wait=False writes stdin, when given, and closes it, so each session id goes in at the start
+            # and the output is collected with finish(), not communicate()
+            procs = [self.s.mfl("hook", "SessionEnd", ollama_url=self.fake.url, wait=False,
+                                stdin=json.dumps({"session_id": f"s{i}"})) for i in range(8)]
+            said = [out for _, out, _ in harness.finish(procs, timeout=60)]
             self.assertEqual([p.returncode for p in procs], [0] * 8)
             self.settle()
             time.sleep(0.3)                                     # a late starter would show up here

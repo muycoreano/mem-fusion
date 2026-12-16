@@ -21,7 +21,7 @@ A run starts when **the number of memories and lessons that are new or changed s
 
 | Term | Meaning |
 |---|---|
-| New or changed | An item whose content hash is not in the baseline saved by the last run. A new memory, an edited memory, a new lesson and a lesson whose `seen` went up each count once, however many times they changed |
+| New or changed | An item whose content hash is not in the baseline saved by the last run. A new memory, an edited memory, a new lesson and a lesson that recurred each count once, however many times they changed. A recurrence counts through its `as_of`, which the skill moves to the day it recurred; the `seen` number alone is not in the hash, because putting it there would re-embed the lesson on every recurrence |
 | Baseline | The key and content hash of every live memory and lesson, saved when a run ends, after its own changes are installed. The run's own edits therefore never count toward the next run |
 | Not counted | Workstream memories (`work: open` or `closed`), which change on every claim; retired and superseded items; the pending-correction queue, which is mostly false alarms until someone records them |
 | Threshold | `MFL_REFLECT_THRESHOLD`, default 5 |

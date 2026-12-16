@@ -15,7 +15,7 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-from . import capture, config, coord, db, embed, index, search, sources, work
+from . import capture, config, coord, db, embed, index, reflect, search, sources, work
 from . import far as far_mod
 
 log = logging.getLogger("mfl.hooks")
@@ -184,7 +184,14 @@ def session_start(evt: dict) -> dict:
             st["seen"] = []
             _save_state(evt["session_id"], st)
     with closing(db.connect()) as con:
-        return _session_start(con, evt.get("session_id"))
+        res = _session_start(con, evt.get("session_id"))
+    note = reflect.check("SessionStart")   # for a session that was never closed; and where `ask` speaks
+    if note and note.get("started"):
+        res["status"] += f" · self-reflection started ({note['started']} new or changed)"
+    elif note and note.get("ask"):
+        res["context"] += (f"\nSelf-reflection is due: {note['ask']} memories and lessons are new or changed since the "
+                           f"last run. Tell the user, and run `{_home(str(MFL_BIN))} reflect` if they say to.")
+    return res
 
 
 def _board(sid, slugs=None) -> list[str]:

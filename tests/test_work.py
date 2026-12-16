@@ -32,6 +32,7 @@ class WorkBase(unittest.TestCase):
             mock.patch.object(config, "LOG_PATH", self.tmp / "mfl.log"),
             mock.patch.object(config, "DATA_DIR", self.tmp),               # the lesson guards file
             mock.patch.object(config, "SESSIONS_DIR", self.tmp / "sessions"),
+            mock.patch.object(config, "REFLECT", "off"),   # whatever the developer's own shell sets
             mock.patch.object(config, "LEASE_TTL", 1200.0),
         ]
         for p in self.patches:

@@ -56,9 +56,45 @@ Rules that hold in every upgrade:
 
 ## [Unreleased]
 
+### Added
+- **Lesson guards: a rule shown at the moment of the action it is about.** A lesson may carry one optional line, `- **guard:** <Tool> ~ <regular expression>` (for example `Bash ~ git push .*--force`, or `Edit|Write ~ \.env$`). When a session is about to make a tool call that matches, the PreToolUse hook holds that one call and gives the rule as the reason; the same call sent again goes through. Once per lesson per session; only live lessons; a workstream lease still wins. The expression is searched, ignoring case, in the command (Bash), the file path (Edit, Write, MultiEdit, NotebookEdit) or the whole input as JSON (other tools). The audit rejects an expression that does not compile or is over 300 characters and warns on one that matches everything; a slow expression is cut off after 50 ms and the call allowed. 200 guards add about 7 ms to a tool call. No lesson has a guard until you add one. (#29)
+
 ### Upgrade to the unreleased state
 
-Nothing beyond the pull.
+| Surface | Steps |
+|---|---|
+| Claude Code | Run `~/code/mem-fusion/bin/mfl index` once, which writes `guards.json` in the data folder. Nothing changes until a lesson is given a `guard` line |
+| Claude Desktop, Grok Bot | Nothing beyond the pull. There is no PreToolUse hook there, so guards do not fire |
+
+Check: the test suite reports 237 tests, all passing.
+
+---
+
+## [1.3.2] — 2026-12-16
+
+Self-reflection starts itself. If nothing was learned there is nothing to reflect on, so what starts a run is the number of memories and lessons that are new or changed since the last one, not a clock. No scheduled job is needed. Off by default. 218 tests.
+
+### Added
+- **Self-reflection starts when enough was learned.** With `MFL_REFLECT=auto`, the `SessionEnd` hook (or the next `SessionStart`, for a session that was never closed) starts a run, detached, when `MFL_REFLECT_THRESHOLD` (default 5) memories and lessons are new or changed since the last successful run. At most one start per calendar day. The run's own edits, workstream memories, retired items and the pending queue do not count; a lesson that recurred counts through its `as_of`. `MFL_REFLECT=ask` only tells the assistant a run is due; `off`, the default, does nothing. Design: `docs/design/auto-reflection.md`. (#39)
+- **`mfl reflect`** starts a run now, whatever the mode and the count, and counts as that day's start. `mfl reflect --status` shows the mode, the count against the threshold, the items that count, and the last start and how it ended. `mfl stats` shows the count. `/mem-fusion reflect` runs it from a session.
+- **`MFL_REFLECT_CMD`**: the program a run starts. The default is the bundled `skills/mem-fusion/scripts/reflect.sh`; point it at your own wrapper if you have one.
+
+### Changed
+- The self-reflection text no longer says to schedule it. The runner sets `MFL_REFLECT_RUNNING=1`, so the run's own session never starts another.
+- The skill says to set a lesson's `as_of` to today when it recurs, which is also what makes the recurrence count.
+
+### Upgrade to 1.3.2
+
+From 1.3.1.
+
+| Surface | Steps |
+|---|---|
+| Claude Code, self-reflection not used | Nothing beyond the pull. The default mode is `off` |
+| Claude Code, self-reflection run by hand or by a scheduled job | 1. Ask the user which they want: `off` (keep starting it themselves), `ask` or `auto`. 2. `User:` for `ask` or `auto`, add `"MFL_REFLECT": "auto"` (or `"ask"`) to the `env` block of `~/.claude/settings.json`; if the user has their own wrapper script around the runner, also `"MFL_REFLECT_CMD": "<full path to the wrapper>"`. 3. `User:` for `auto`, remove the scheduled job (launchd agent or cron line) that started self-reflection, or two things will start it. 4. Start a new session so the hooks get the setting. The first check saves a baseline and starts nothing |
+| Claude Desktop | Nothing beyond the pull |
+| Grok Bot | Nothing beyond the pull. There are no hooks there, so nothing starts by itself; `mfl reflect` needs Claude Code and does not apply |
+
+Check: `~/code/mem-fusion/bin/mfl reflect --status` prints the mode and either a count against the threshold or "no baseline yet". With a mode set, end a session and run it again: it prints a count. The test suite reports 218 tests, all passing.
 
 ---
 

@@ -389,12 +389,16 @@ class TestTheDefaultCostsNothing(unittest.TestCase):
         code = ("import sys, time; sys.path.insert(0, sys.argv[1]); from pathlib import Path\n"
                 "from mfl import config, reflect\nconfig.DATA_DIR = Path(sys.argv[2])\n"
                 "while time.time() < float(sys.argv[3]): pass\n"
-                "won = reflect.take_lock(); print(int(won)); time.sleep(1.5 if won else 0)\n")
+                "print(int(reflect.take_lock()), flush=True)\n"
+                "sys.stdin.read()\n")   # stay alive until every process has answered: a winner that has
+        #                                  exited leaves a dead lock, which a late starter rightly takes
         for _ in range(3):
             go = str(time.time() + 1.0)
-            procs = [subprocess.Popen([sys.executable, "-I", "-c", code, str(ROOT), str(d), go], stdout=subprocess.PIPE,
-                                      text=True) for _ in range(40)]
-            wins = sum(int(p.communicate(timeout=30)[0]) for p in procs)
+            procs = [subprocess.Popen([sys.executable, "-I", "-c", code, str(ROOT), str(d), go], stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, text=True) for _ in range(40)]
+            wins = sum(int(p.stdout.readline()) for p in procs)
+            for p in procs:
+                p.communicate(timeout=30)
             self.assertEqual(wins, 1)
             (d / "reflect.lock").unlink()
             self.assertEqual(list(d.glob("reflect.lock.*")), [])

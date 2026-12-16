@@ -1,12 +1,16 @@
 """PreToolUse guard and heartbeat, and SessionEnd release (docs/design/memory-replica.md §5.5).
 
-Runs on every tool call, so it imports only the standard library, config and coord:
-no index, no embedder. With no lease in coord.db it answers in one read.
+Two things can hold a tool call: a lease another session has on what it writes, and a lesson whose
+guard matches it. Runs on every tool call, so it imports only the standard library, config and
+coord: no index, no embedder. With no lease in coord.db and no guard for the tool it answers in
+two small reads.
 """
 import json
 import logging
 import logging.handlers
 import os
+import re
+import signal
 import sys
 
 from . import config, coord
@@ -50,9 +54,16 @@ def resource_for(tool: str, inp: dict) -> str | None:
 
 
 def pre_tool_use(evt: dict) -> dict | None:
-    """None to allow silently; a hook output dict to deny."""
+    """None to allow silently; a hook output dict to deny. A lease is checked first: when it denies,
+    no lesson guard fires or is marked, so its rule is still shown on the next attempt."""
     sid = evt.get("session_id") or ""
-    if not sid or not config.COORD_PATH.exists():
+    if not sid:
+        return None
+    return _lease_deny(evt, sid) or _lesson_deny(evt, sid)
+
+
+def _lease_deny(evt: dict, sid: str) -> dict | None:
+    if not config.COORD_PATH.exists():
         return None
     con = coord.connect(busy_ms=config.GUARD_BUSY_MS)   # a busy database raises, and main() then allows
     try:
@@ -77,6 +88,107 @@ def pre_tool_use(evt: dict) -> dict | None:
                 "systemMessage": f"mem-fusion ▸ blocked a write: held by {block.who()}{step}"}
     finally:
         con.close()
+
+
+# ── lesson guards ─────────────────────────────────────────────────────────
+HELD_ONCE = ("This call was held once so that the rule is read before it runs. If the call is still right with "
+             "the rule applied, send it again: it will go through.")
+
+
+def guards_path():
+    return config.DATA_DIR / "guards.json"   # derived from the ledger by the index, like index.db
+
+
+def write_guards(lessons) -> None:
+    """Save the guards of live lessons where the hook reads them, so it never parses the ledger.
+    Called by the index each time it reads the ledger."""
+    rows = [{"id": l.key.split(":", 1)[1], "tools": l.guard["tools"], "pattern": l.guard["pattern"], "rule": l.body}
+            for l in lessons if l.kind == "lesson" and l.live and l.guard]
+    path = guards_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(rows))
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def _fired_path(sid: str):
+    safe = "".join(ch for ch in sid if ch.isalnum() or ch in "-_")[:64] or "unknown"
+    return config.SESSIONS_DIR / f"{safe}.guards.json"   # pruned with the other session files
+
+
+def _subject(tool: str, inp: dict) -> str:
+    """What a guard's expression is matched against: the command, the file path, or the whole input."""
+    value = inp.get("command") if tool == "Bash" else inp.get(FILE_TOOLS[tool]) if tool in FILE_TOOLS else None
+    if not isinstance(value, str):
+        value = json.dumps(inp, sort_keys=True, ensure_ascii=False)
+    return value[: config.GUARD_SUBJECT_MAX]
+
+
+class _TookTooLong(Exception):
+    pass
+
+
+def _matching(guards: list, subject: str) -> list:
+    """The guards whose expression is found in `subject`. An expression is written by the user and
+    Python cannot bound one by itself, so all of them share one timer: when it fires, matching
+    stops and what matched so far stands. With no timer to set (not the main thread) nothing is
+    matched, because one runaway expression would hold every tool call."""
+    def stop(*_):
+        raise _TookTooLong()
+    try:
+        before = signal.signal(signal.SIGALRM, stop)
+    except (ValueError, AttributeError):
+        return []
+    found, current = [], None
+    try:
+        signal.setitimer(signal.ITIMER_REAL, config.GUARD_MATCH_SECONDS)
+        for current in guards:
+            try:
+                if re.search(current["pattern"], subject, re.IGNORECASE):
+                    found.append(current)
+            except (re.error, TypeError, KeyError, RecursionError):
+                continue   # the audit reports a bad expression; the hook skips it
+    except _TookTooLong:
+        _log().warning("lesson guard %s cut off after %.0f ms", (current or {}).get("id"), config.GUARD_MATCH_SECONDS * 1000)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
+    return found
+
+
+def _esc(s: str) -> str:   # as recall output is escaped: a rule is data and cannot close its tag
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def _lesson_deny(evt: dict, sid: str) -> dict | None:
+    """Hold a call once when a live lesson's guard matches it, with the rule as the reason. The
+    lesson is marked for the session here, so the same call sent again goes through."""
+    tool, inp = evt.get("tool_name") or "", evt.get("tool_input")
+    try:
+        guards = [g for g in json.loads(guards_path().read_text()) if tool in g["tools"]]
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    if not guards:
+        return None
+    path = _fired_path(sid)
+    try:
+        fired = list(json.loads(path.read_text()))
+    except (OSError, ValueError, TypeError):
+        fired = []
+    hits = _matching([g for g in guards if g.get("id") not in fired], _subject(tool, inp if isinstance(inp, dict) else {}))
+    if not hits:
+        return None
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path.write_text(json.dumps(fired + [g["id"] for g in hits]))
+    os.chmod(path, 0o600)
+    ids = ", ".join(g["id"] for g in hits)
+    rules = "\n".join(f'<lesson id="{_esc(str(g["id"]))}">{_esc(str(g.get("rule") or ""))}</lesson>' for g in hits)
+    _log().info("guard lesson sid=%s tool=%s lessons=%s", sid[:8], tool, ids)
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                   "permissionDecisionReason": "mem-fusion: a rule from a past correction is about "
+                                                               f"this call.\n{rules}\n{HELD_ONCE}"},
+            "systemMessage": f"mem-fusion ▸ held a call once to show {ids}"}
 
 
 def session_end(evt: dict) -> dict | None:

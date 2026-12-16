@@ -24,6 +24,7 @@ TEST-RESULTS.md.
 """
 import argparse
 import json
+import re
 import sys
 import time
 from contextlib import closing
@@ -36,6 +37,7 @@ import corpus  # noqa: E402
 import harness  # noqa: E402
 from harness import Embedder, FakeOllama, Store, finish, pct  # noqa: E402
 from mfl import capture, config, coord, db, guard, hooks, search, work  # noqa: E402
+from mfl.sources import Record  # noqa: E402
 
 SUITES = ("recall", "accuracy", "learning", "scale", "parallel")
 THRESHOLDS = json.loads((HERE / "thresholds.json").read_text())
@@ -499,6 +501,22 @@ def suite_parallel(emb: Embedder, notes: list, procs: int = 12, filler: int = 20
         own = guard.pre_tool_use({"session_id": "holder-003", "tool_name": "Edit", "tool_input": {"file_path": str(s.root / "area-3/x.py")}})
         m["parallel.guard_wrong"] = wrong + (own is not None)
         m["parallel.guard_p95_ms"] = round(pct(times, 95), 2)
+
+        # 8. Lesson guards on a call none of them matches: the cost every Bash call pays. Each hook
+        #    is its own process, so the guards file is read and every expression compiled per call.
+        call = {"session_id": "outsider-000", "tool_name": "Bash", "tool_input": {"command": "ls -la build/output"}}
+        for n in (0, 200):
+            guard.write_guards([Record(key=f"lesson:L-{i:04d}", kind="lesson", title="t", body="A rule.", embed_text="",
+                                       source_path="", guard={"tools": ["Bash"], "pattern": rf"deploy-{i}\b.*--prod|rm -rf /srv/data-{i}"})
+                                for i in range(1, n + 1)])
+            times, fired = [], 0
+            for _ in range(200):
+                re.purge()   # a new process has compiled nothing
+                t = time.perf_counter()
+                fired += guard.pre_tool_use(call) is not None
+                times.append((time.perf_counter() - t) * 1000)
+            m[f"parallel.lesson_guard_p95_ms@{n}"] = round(pct(times, 95), 2)
+            m["parallel.guard_wrong"] += fired
     return m
 
 

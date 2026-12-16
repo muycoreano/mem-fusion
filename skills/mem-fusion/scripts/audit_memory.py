@@ -51,7 +51,10 @@ RECHECK_AFTER_DAYS = 180    # a lesson whose as_of is this old: confirm it still
 REVIEW_EVERY_DAYS = 35
 LESSON_FIELDS = ("date", "as_of", "status", "seen", "triggers", "what_went_wrong",
                  "root_cause", "rule", "rule_home", "superseded_by")
-LESSON_OPTIONAL = ("open_item", "origin")   # origin: where it was recorded, when not in Claude Code
+LESSON_OPTIONAL = ("open_item", "origin", "guard")   # origin: where it was recorded, when not in Claude Code
+# guard: `<Tool> ~ <regular expression>`, or `<Tool>|<Tool> ~ ...`. The tool call the rule is about.
+GUARD = re.compile(r"^([\w.-]+(?:\s*\|\s*[\w.-]+)*)\s+~\s+(\S.*)$")
+GUARD_PATTERN_MAX = 300   # characters; a long expression is a slow one, and the hook runs on every tool call
 LESSON_STATUSES = ("active", "promoted", "retired")
 TRIGGERS_MAX = 3
 TRIGGER_MAX_WORDS = 8
@@ -340,6 +343,24 @@ def split_triggers(value):
     return [t.strip().strip("\"'“”").strip() for t in value.split(";") if t.strip()]
 
 
+def parse_guard(text):
+    """A guard line as ({"tools": [...], "pattern": "..."}, problems), where problems is a list of
+    (severity, message). The first item is None when the guard cannot be used."""
+    m = GUARD.match(text.strip())
+    if not m:
+        return None, [("ERROR", "guard must be '<Tool> ~ <regular expression>', e.g. 'Bash ~ git push .*--force'")]
+    tools, pattern = [t.strip() for t in m.group(1).split("|")], m.group(2).strip()
+    if len(pattern) > GUARD_PATTERN_MAX:
+        return None, [("ERROR", f"guard expression is {len(pattern)} characters; keep it under {GUARD_PATTERN_MAX}")]
+    try:
+        compiled = re.compile(pattern, re.IGNORECASE)
+    except re.error as e:
+        return None, [("ERROR", f"guard expression does not compile: {e}")]
+    problems = [("WARN", "guard expression matches the empty string, so it fires on every call of its tool")] \
+        if compiled.search("") else []
+    return {"tools": tools, "pattern": pattern}, problems
+
+
 def parse_lessons(text):
     lessons, current, section, last_key = [], None, "", None
     review_days = []
@@ -454,8 +475,14 @@ def audit_lessons(path, memory_dir, today, report):
         seen = int(seen_match.group(1)) if seen_match else 1
         last_seen = parse_day(seen_text) or date
 
+        guard = None
+        if fields.get("guard"):
+            guard, problems = parse_guard(fields["guard"])
+            for severity, message in problems:
+                report.add(severity, tag, message)
+
         stats["chunks"].append({
-            "id": lesson["id"], "domain": lesson["domain"], "title": lesson["title"],
+            "id": lesson["id"], "domain": lesson["domain"], "title": lesson["title"], "guard": guard,
             "status": status, "as_of": fields.get("as_of", ""), "date": fields.get("date", ""),
             "superseded_by": None if superseded in ("", "none") else superseded,
             "triggers": triggers, "rule": fields.get("rule", ""),

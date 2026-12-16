@@ -88,12 +88,14 @@ One lesson is one block, readable on its own, because each block is indexed as o
 - **rule_home:** [[memory-name]] or `path` (section)
 - **superseded_by:** none
 - **open_item:** ...              optional
+- **guard:** Bash ~ git push .*--force     optional: the tool call the rule is about
 ```
 
 - **id:** take "Next id" from the top of the ledger and advance it. Ids are index keys: never renumber or reuse one.
 - **status:** `active` means the rule lives only in the ledger; `promoted` means it also lives in its permanent home; `retired` means it no longer applies. Active and promoted lessons are injected at every session start.
 - **triggers** are what gets embedded and matched against prompts. Write the situation ("quoting results from an old model run"), not the moral ("be careful with numbers"), which matches everything and therefore nothing.
 - **rule** must be useful when injected into a session with no other context.
+- **guard** is for a rule about one recognizable action. Write `<Tool> ~ <regular expression>`; several tools are `Edit|Write ~ ...`. The expression is searched, ignoring case, in the command for Bash, the file path for Edit and Write, and the whole input as JSON for any other tool. When a session is about to make a matching call, that call is refused once with the rule as the reason, and the same call sent again goes through; each lesson does this once per session. Keep the expression narrow: one that matches ordinary calls costs a refused call in every session. Add a guard only when the rule was in context and still not followed, or when the action cannot be undone.
 
 **Promotion.** Promote a rule when it has been seen twice, when a single occurrence could cost money, affect health or reach someone else, or when the user said to remember it: write it into its home, set `rule_home`, set status `promoted`. If a promoted lesson recurs, its home failed: find out why (not loaded for that task, buried, vague, contradicted) and fix that instead of adding a second copy.
 

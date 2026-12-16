@@ -1,15 +1,29 @@
-# Installing mem-fusion 1.0
+# Installing mem-fusion
 
 About 5 minutes. Everything runs locally; nothing leaves the machine.
 
+**Already installed? Do not follow this file.** Upgrades are done from [CHANGELOG.md](CHANGELOG.md): see [Upgrading](#upgrading) below.
+
 ## Step 0: which assistant is installing?
 
-If an assistant is doing the install, it first says which it is:
+If an assistant is doing the install, it first checks whether this is an install at all, then says which assistant it is:
 
-- **Grok Bot:** follow [Grok Bot](#grok-bot) near the end of this file, and skip the standard install (steps 1 to 9, Claude Desktop, Troubleshooting and Uninstall).
+- **mem-fusion is already on this machine** (a checkout exists at `~/code/mem-fusion`, or at `/workspace/mem-fusion` on a Grok Bot computer): stop here and follow [Upgrading](#upgrading). Reinstalling over an existing install is never the way to get a newer version.
+- **Grok Bot:** follow [Grok Bot](#grok-bot) near the end of this file, and skip the standard install (Upgrading, steps 1 to 9, Claude Desktop, Troubleshooting and Uninstall).
 - **Claude Code, Claude Desktop or anything else:** follow the standard install below, starting at step 1, and skip the Grok Bot section.
 
 If the user says which one this is, that wins. If you are unsure, ask the user.
+
+## Upgrading
+
+An existing install is upgraded from [CHANGELOG.md](CHANGELOG.md), not from this file.
+
+- **An assistant asked to upgrade, update or "get the latest" mem-fusion** opens `CHANGELOG.md` and follows its section "How to upgrade (for an AI agent)": read the installed version, pull, then run the "Upgrade to" section of every version above the installed one, oldest first, and finish with the checks it lists.
+- **Each version's section says what to do on each surface** (Claude Code, Claude Desktop, Grok Bot), which steps are the user's to approve or do, and what to check afterwards. Most versions need nothing beyond the pull.
+- **This file describes the newest version only.** When a `CHANGELOG.md` step says "as in `INSTALL.md` step N", it means this file as it is after the pull.
+- **Coming from v0.x** (Qdrant): [UPGRADE.md](UPGRADE.md) first.
+
+To start one, tell the assistant: `Upgrade mem-fusion by following CHANGELOG.md, and show me each step that needs me.`
 
 ## 1. Requirements
 
@@ -62,7 +76,7 @@ ln -s ~/code/mem-fusion/skills/be-creative ~/.claude/skills/be-creative
 mem-fusion indexes two kinds of files. Claude writes them through the skill; the indexer only reads them.
 
 - **Memory files** (required): Claude Code's auto-memory directory, by default `~/.claude/projects/<home-slug>/memory/*.md`, where `<home-slug>` is your home path with `/` replaced by `-`. Each file has frontmatter with `name`, `description` and `metadata.type`. The optional fields `as_of`, `status: retired` and `superseded_by` control freshness.
-- **Lessons ledger:** `~/.claude/mem-fusion/lessons.md` (`MFL_LESSONS`), one block per mistake with its cause and a prevention rule. The format is in `skill/SKILL.md`. It is parsed by the bundled `skills/mem-fusion/scripts/audit_memory.py --dump-lessons`. Live lessons (`active` and `promoted`) are injected at every session start.
+- **Lessons ledger:** `~/.claude/mem-fusion/lessons.md` (`MFL_LESSONS`), one block per mistake with its cause and a prevention rule. The format is in `skills/mem-fusion/SKILL.md`. It is parsed by the bundled `skills/mem-fusion/scripts/audit_memory.py --dump-lessons`. Live lessons (`active` and `promoted`) are injected at every session start.
 
 ## 5. Build the index
 
@@ -365,7 +379,11 @@ EOF
 | `mfl mcp: MFL_ROLE must be …` | `MFL_ROLE` has uppercase letters, spaces or more than 32 characters |
 | Tools missing from the bot | The server wasn't added, or Grok Bot rejected the command. Ask the bot what error it got |
 
-### G8. Uninstall
+### G8. Upgrade
+
+Follow "How to upgrade (for an AI agent)" in `/workspace/mem-fusion/CHANGELOG.md`, using the Grok Bot rows. Read its paths as `/workspace/mem-fusion` and `/workspace/mem-fusion/.venv`, and load `/workspace/mem-fusion-store/env.sh` first. A step marked `User:` (the server entry, a bot's standing rule, a routine) is shown to the user and changed only on their word. Do not repeat G2 to upgrade.
+
+### G9. Uninstall
 
 Remove the `mem-fusion` server from the bot's connector settings, delete the standing behavior rule from each bot's standing instructions, and delete the nightly routine if you made one. Then:
 
@@ -401,4 +419,4 @@ rm -rf /workspace/mem-fusion-store
 
 ## Uninstall
 
-Remove the mem-fusion extension in Claude Desktop (Settings > Extensions) and its text from Instructions for Claude, if you installed them. Remove the three `mfl hook` entries from `~/.claude/settings.json`, then `rm ~/.claude/skills/mem-fusion` and `rm -rf ~/.local/share/mem-fusion ~/code/mem-fusion`. Optionally run `ollama rm nomic-embed-text`. Your memory files and your ledger (`~/.claude/mem-fusion/lessons.md`) are left in place; delete them only if you want your lessons gone.
+Remove the mem-fusion extension in Claude Desktop (Settings > Extensions) and its text from Instructions for Claude, if you installed them. Remove the five `mfl hook` entries from `~/.claude/settings.json`, then `rm ~/.claude/skills/mem-fusion` and `rm -rf ~/.local/share/mem-fusion ~/code/mem-fusion`. Optionally run `ollama rm nomic-embed-text`. Your memory files and your ledger (`~/.claude/mem-fusion/lessons.md`) are left in place; delete them only if you want your lessons gone.

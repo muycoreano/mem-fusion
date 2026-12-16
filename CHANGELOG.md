@@ -1,13 +1,67 @@
 # Changelog
 
-All notable changes to mem-fusion will be documented in this file.
+Every release of mem-fusion, newest first. Each version has two parts:
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+- **What changed** (`Added`, `Changed`, `Fixed`, `Removed`).
+- **Upgrade to this version:** the exact steps that take an install from the version before it to this one, and how to check the result.
+
+Version numbers only go forward. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## How to upgrade (for an AI agent)
+
+This file is the only upgrade procedure. Do not reinstall from `INSTALL.md` to upgrade, and do not guess steps from the code.
+
+Paths below are the standard install's: the checkout is `~/code/mem-fusion` and the venv is `~/.local/share/mem-fusion/venv`. On a Grok Bot computer read them as `/workspace/mem-fusion` and `/workspace/mem-fusion/.venv`, and load `/workspace/mem-fusion-store/env.sh` first.
+
+1. **Read the installed version before changing anything.**
+
+   ```bash
+   grep -o '"[0-9.]*"' ~/code/mem-fusion/mfl/__init__.py
+   ```
+
+   No checkout: this is a new install, so follow [INSTALL.md](INSTALL.md) instead. No `mfl/__init__.py`, or a version below 1.0: follow [UPGRADE.md](UPGRADE.md) first, then come back here.
+
+2. **Get the new code.** Stop and tell the user if the checkout has local changes or the pull is not a fast-forward.
+
+   ```bash
+   git -C ~/code/mem-fusion status --porcelain
+   git -C ~/code/mem-fusion pull --ff-only
+   ```
+
+3. **Read this file again from the new checkout**, then list every version above the one you read in step 1. Tell the user the two version numbers and which steps will need them, before running any.
+
+4. **Run each of those versions' "Upgrade to" sections, oldest first.** Do not skip a version. Use the rows for your surface (Claude Code, Claude Desktop, Grok Bot) and ignore the others. If a step fails, stop and report it; do not go on to the next version.
+
+5. **A step marked `User:` is the user's.** It changes something only they may change: `settings.json` and hooks, a standing instruction, an installed extension, a scheduled job. Show the exact change and make it only after they say yes, or hand it to them when only they can do it.
+
+6. **Check the result** with the version's "Check" line, then with the three checks every upgrade ends on:
+
+   ```bash
+   grep -o '"[0-9.]*"' ~/code/mem-fusion/mfl/__init__.py              # the new version
+   ~/code/mem-fusion/bin/mfl stats                                    # items as before; the index rebuilds itself if its format changed
+   echo '{"session_id":"upgrade-check"}' | ~/.local/share/mem-fusion/venv/bin/python -I ~/code/mem-fusion/bin/mfl hook SessionStart
+   ```
+
+   The last prints `mem-fusion ▸ active · N items indexed · …`. On a surface without hooks, call `memory_rules` instead.
+
+7. **Report** to the user: the version before and after, the steps done, the steps waiting on them, and what the checks printed.
+
+Rules that hold in every upgrade:
+
+- Never delete or rewrite the lessons ledger or the memory files. They are the user's and the only copy.
+- The index (`index.db`) and the claims file (`coord.db`) are derived. Deleting either is safe and never part of an upgrade unless a step says so.
+- A checkout that follows `main` between releases uses the `[Unreleased]` section the same way, last.
 
 ---
 
 ## [Unreleased]
+
+### Changed
+- **`CHANGELOG.md` is the upgrade procedure.** It opens with the steps an AI agent follows to upgrade an install, and every version now ends with an "Upgrade to" section: what to do on each surface, which steps are the user's, and how to check the result. `INSTALL.md` sends an existing install here in place of reinstalling.
+
+### Upgrade to the unreleased state
+
+Nothing beyond the pull.
 
 ---
 
@@ -27,6 +81,19 @@ Grok Bot compatibility. `mfl mcp` serves the store to an assistant that has no h
 - **A write by another session hid an unrecorded correction.** Stop treated any change to the ledger or the memory folder after a correction as that correction being recorded, so another session, the Desktop server or a scheduled job writing in that window meant it was never queued. Stop now needs one of the session's own tool calls, read from its transcript, to have written the changed file. With a Desktop client recording in the window, 12 of 12 corrections were hidden before and none after; on real transcripts 132 of 136 genuine shell writes are recognized. 174 tests. (#27)
 - **Stop recognizes a recorded correction where file times are coarse.** Some Linux systems stamp files from a coarser clock than the one the correction is timed with, so a write made just after a correction could look older than it and the correction was queued although it had been recorded. A file time may now trail the correction by 20 ms; the session's own write is still required. Reported from one Linux computer, where 11 tests failed; not reproduced by this project. 177 tests. (#32)
 - **A keyword match crowded out by near neighbours is injected.** A keyword hit below the vector top 20 now takes the vector rank its similarity would hold there, and is scored on both ranks; scored on the keyword rank alone it lost every slot to three vector-only neighbours. The suite's crowding scenario goes from 27 to 30 of 30; Corrected-Once with 400 unrelated memories from 8 to 9 of 12. (#22)
+
+### Upgrade to 1.3.0
+
+From 1.2.0.
+
+| Surface | Steps |
+|---|---|
+| Claude Code | Nothing beyond the pull. No hook, setting or link changes |
+| Claude Desktop (optional, new) | 1. `python3 ~/code/mem-fusion/desktop/build.py`. 2. `User:` open `desktop/dist/mem-fusion.mcpb` with Claude Desktop and paste `desktop/INSTRUCTIONS.md` into Settings > Instructions for Claude. Full steps: `INSTALL.md`, "Claude Desktop" |
+| Grok Bot, new | Follow `INSTALL.md`, "Grok Bot" |
+| Grok Bot, already running `mfl mcp` from an earlier checkout | 1. `User:` add `MFL_ROLE=grokbot` to the server entry's environment (G3). 2. `User:` replace each bot's standing rule with the text in G4, which now searches three times |
+
+Check: the test suite reports 184 tests, all passing: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests`. On Desktop or Grok Bot, ask "What are my memory rules?" and find `call tool=memory_rules role=…` in the log.
 
 ---
 
@@ -52,6 +119,17 @@ Quality and recall. A test suite that gates every change, and the recall and det
 - **The correction detector catches indirect and polite corrections** ("please use the template next time", "that was passing before your change", "the staging bucket, not production"). Sixteen new kinds, and two guards: a pattern can be told to ignore questions, or words the user is relaying from someone else. On 60 labeled messages written before the change and never tuned on, recall went from 7% to 87% and precision from 50% to 96%; on 229 real messages the flag rate went from 13% to 14%, both new flags genuine. (#16)
 - The quality suite's three `known` notes are removed, so all of its gates fail the run.
 - The suite's freshness check now fails when the age adjustment is switched off; the old pair passed either way. 124 tests. (#20)
+
+### Upgrade to 1.2.0
+
+From 1.1.0.
+
+| Surface | Steps |
+|---|---|
+| Claude Code | Nothing beyond the pull. `coord.db` gains its new table on first use |
+| Contributors (optional) | Link the developer skill: `ln -s ~/code/mem-fusion/skills/mem-fusion-dev ~/.claude/skills/mem-fusion-dev` |
+
+Check: `~/code/mem-fusion/bin/mfl pending list` runs, and a session start prints its status line in well under a second.
 
 ---
 
@@ -94,6 +172,7 @@ Verified live: with the hooks installed, an edit to a file claimed by another se
 - Roadmap renumbered: replicated memories and concurrent sessions are now 1.1 (released as 1.1.0–1.1.3), and enforcement, the benchmark and trust move to 1.2–1.4.
 - Design docs: `concurrent-sessions.md`, `desktop-replica.md` and `replicas-1.1.md` are removed, merged into `memory-replica.md`. README and ROADMAP 1.4 now describe the four build steps and link the merged design.
 - The bundled skill moved from `skill/` to `skills/mem-fusion/`. Re-point the link: `ln -sfn ~/code/mem-fusion/skills/mem-fusion ~/.claude/skills/mem-fusion`.
+- README reorganized: why mem-fusion, install, how it works, proof, roadmap, license. Install is two prompts to Claude that point at `INSTALL.md` and `UPGRADE.md`. Comparisons with v0.x moved here.
 
 ### Fixed
 - **Second review of the 1.1.0 code (`docs/design/memory-replica.md` §0.1), 13 new tests:**
@@ -113,8 +192,16 @@ Verified live: with the hooks installed, an edit to a file claimed by another se
   - `name` now equals the file name (it swapped `_` for `-`, which made the audit warn on every exported file).
   - A memory with no v0 timestamp gets the oldest date in the export instead of an empty `as_of`. An empty value fell back to the file's mtime and ranked the memory as new.
 
-### Changed
-- README reorganized: why mem-fusion, install, how it works, proof, roadmap, license. Install is two prompts to Claude that point at `INSTALL.md` and `UPGRADE.md`. Comparisons with v0.x moved here.
+### Upgrade to 1.1.0
+
+From 1.0.3.
+
+| Surface | Steps |
+|---|---|
+| Claude Code | 1. Re-point the skill link, which moved from `skill/`: `ln -sfn ~/code/mem-fusion/skills/mem-fusion ~/.claude/skills/mem-fusion`. 2. `User:` add the `PreToolUse` and `SessionEnd` hooks from `INSTALL.md` step 6 to `~/.claude/settings.json`, keeping the three that are there. 3. Open `/hooks` or restart Claude Code |
+| Optional | `/be-creative`: `ln -s ~/code/mem-fusion/skills/be-creative ~/.claude/skills/be-creative`. Self-reflection: `ln -s ~/code/mem-fusion/skills/self-reflection ~/.claude/skills/self-reflection`, then its `SKILL.md` for scheduling |
+
+Check: `jq -e '.hooks | keys' ~/.claude/settings.json` lists five events, and `~/code/mem-fusion/bin/mfl work ls` runs.
 
 ---
 
@@ -123,6 +210,14 @@ Verified live: with the hooks installed, an edit to a file claimed by another se
 ### Fixed
 - Correction detection ignores subagent hand-backs and task notifications (`<agent-message>`, `<task-notification>`), including frames cut off without a closing tag. They caused 3 of 4 false pending corrections on 2026-12-10.
 - After `/compact` or `/clear`, recall works again: SessionStart clears the session's `seen` list, so matching lessons and memories are re-injected instead of skipped as already shown.
+
+### Upgrade to 1.0.3
+
+From 1.0.2. Nothing beyond the pull.
+
+Check: after `/compact`, a prompt that matched a lesson before brings it back.
+
+---
 
 ## [1.0.2] — 2026-12-08
 
@@ -153,6 +248,12 @@ Scale: sized for tens of thousands of memories and lessons over years of use. Me
 ### Removed
 - `sources.source_mtimes`, replaced by `sources.scan` and `sources.signature`.
 
+### Upgrade to 1.0.2
+
+From 1.0.1. Nothing beyond the pull: the index notices its format changed and rebuilds itself on the first run.
+
+Check: `~/code/mem-fusion/bin/mfl index` then `~/code/mem-fusion/bin/mfl stats` shows the same item count as before and `missing_vectors 0`.
+
 ---
 
 ## [1.0.1] — 2026-12-07
@@ -168,6 +269,16 @@ Scale: sized for tens of thousands of memories and lessons over years of use. Me
 
 ### Removed
 - `MFL_SKILL_DIR`.
+
+### Upgrade to 1.0.1
+
+From 1.0.0.
+
+| Surface | Steps |
+|---|---|
+| Claude Code | 1. Link the bundled skill as in `INSTALL.md` step 3. 2. Move the ledger to its new default place if it lives elsewhere: `mkdir -p ~/.claude/mem-fusion && mv <old ledger> ~/.claude/mem-fusion/lessons.md` (or keep it where it is and set `MFL_LESSONS`). With no ledger yet, copy the template as in step 3. 3. `User:` remove `MFL_SKILL_DIR` and any `MFL_AUDIT` that points at a separately installed skill from the `env` block of `~/.claude/settings.json` |
+
+Check: `python3 -I ~/.claude/skills/mem-fusion/scripts/audit_memory.py --brief` prints the live lessons and a summary line.
 
 ---
 
@@ -194,6 +305,12 @@ Rewrite on sqlite-vec, replacing the v0.x Qdrant stack, Constellation P2P, conne
 ### Fixed (relative to v0.5 behavior)
 - The Stop hook never captured anything: it read `~/.claude/sessions/*.jsonl` (no such files) and a top-level `role` key (absent in Claude Code transcripts).
 - The UserPromptSubmit hook spliced the prompt into Python source. Prompts are now parsed from stdin JSON.
+
+### Upgrade to 1.0.0
+
+From v0.x: follow [UPGRADE.md](UPGRADE.md). It exports the memories out of Qdrant into Markdown files, removes v0.x and repoints what called the old tools. There is no in-place upgrade.
+
+A new install starts at [INSTALL.md](INSTALL.md) and needs none of the sections in this file.
 
 ---
 

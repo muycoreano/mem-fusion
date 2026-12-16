@@ -35,6 +35,7 @@ cd ~/code/mem-fusion && claude
 ```
 
 - **New install.** Tell Claude: `Follow INSTALL.md to install mem-fusion on this machine, and verify each step.`
+- **Upgrading an install.** Tell Claude: `Upgrade mem-fusion by following CHANGELOG.md, and show me each step that needs me.` Every version in [CHANGELOG.md](CHANGELOG.md) ends with its own upgrade steps.
 - **Upgrading from v0.5.** Tell Claude: `Follow UPGRADE.md to upgrade my mem-fusion v0.5 install. Show me the export dry run before writing files.`
 
 [INSTALL.md](INSTALL.md) has every step, the configuration variables, troubleshooting and uninstall. [UPGRADE.md](UPGRADE.md) covers moving v0.5 memories out of Qdrant into files, removing v0.5, and updating skills and scheduled jobs that call its tools.

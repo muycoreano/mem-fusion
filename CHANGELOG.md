@@ -16,7 +16,7 @@ Paths below are the standard install's: the checkout is `~/code/mem-fusion` and 
 1. **Read the installed version before changing anything.**
 
    ```bash
-   grep -o '"[0-9.]*"' ~/code/mem-fusion/mfl/__init__.py
+   grep -oE '[0-9]+\.[0-9]+\.[0-9]+' ~/code/mem-fusion/mfl/__init__.py
    ```
 
    No checkout: this is a new install, so follow [INSTALL.md](INSTALL.md) instead. No `mfl/__init__.py`, or a version below 1.0: follow [UPGRADE.md](UPGRADE.md) first, then come back here.
@@ -37,7 +37,7 @@ Paths below are the standard install's: the checkout is `~/code/mem-fusion` and 
 6. **Check the result** with the version's "Check" line, then with the three checks every upgrade ends on:
 
    ```bash
-   grep -o '"[0-9.]*"' ~/code/mem-fusion/mfl/__init__.py              # the new version
+   grep -oE '[0-9]+\.[0-9]+\.[0-9]+' ~/code/mem-fusion/mfl/__init__.py              # the new version
    ~/code/mem-fusion/bin/mfl stats                                    # items as before; the index rebuilds itself if its format changed
    echo '{"session_id":"upgrade-check"}' | ~/.local/share/mem-fusion/venv/bin/python -I ~/code/mem-fusion/bin/mfl hook SessionStart
    ```

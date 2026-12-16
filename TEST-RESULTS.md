@@ -86,7 +86,7 @@ Both defects were first recorded in `thresholds.json` with a `known` note, which
 - Semantic crowding at scale under the default embedder. Scale filler gets hashed bag-of-words vectors, so it crowds keyword search only. `--embedder ollama --suite scale` embeds the filler for real: recall kept at 1,000 items was 94% that way.
 - How far apart relevant items sit on a real store. The corpus texts are short, so related items score close together; on a private store of longer memories a relative-gate margin of 0.06, the best value here, lost 3 of 23 expected items, and 0.12 lost none. Settings chosen on this corpus need a check on a real store before they ship.
 - Detector quality on real conversations: the 140 messages are invented.
-- `/be-creative`, peer machines and anything outside Claude Code's hooks.
+- `/mem-fusion creative`, peer machines and anything outside Claude Code's hooks.
 
 ## Corrected-Once: versus Claude Code without mem-fusion (2026-12-13)
 

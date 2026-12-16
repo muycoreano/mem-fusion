@@ -131,11 +131,11 @@ Hook timeouts are 15 s (SessionStart), 5 s (UserPromptSubmit) and 10 s (Stop). S
 
 Vector search is exact brute force: about 85 ms at 100k live items and 170 ms at 200k. Past a few hundred thousand items, a binary-quantized first pass would roughly halve it; below that, it isn't worth the extra table.
 
-**Tests.** 184 hermetic tests, no Ollama needed: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests`. They include the quality gate: recall, accuracy, learning, scale and parallel sessions are measured on a labeled corpus and must stay within `eval/quality/thresholds.json`. The full scorecard is `python -I eval/quality/run.py`; see [TEST-RESULTS.md](TEST-RESULTS.md#quality-suite-2026-12-13).
+**Tests.** 190 hermetic tests, no Ollama needed: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests`. They include the quality gate: recall, accuracy, learning, scale and parallel sessions are measured on a labeled corpus and must stay within `eval/quality/thresholds.json`. The full scorecard is `python -I eval/quality/run.py`; see [TEST-RESULTS.md](TEST-RESULTS.md#quality-suite-2026-12-13).
 
 ## Roadmap
 
-The full roadmap, with the research behind it, is in [docs/ROADMAP.md](docs/ROADMAP.md). In short: 1.0.3 fixed correction false alarms and compaction loss; 1.1.0 shipped concurrent sessions, the first step of replicated memories, described below; 1.2.0 shipped a quality suite, recall and detector fixes, and a benchmark of whether corrections stick. 1.3.0 shipped `mfl mcp` for assistants without hooks, with install steps for Grok Bot and a package for Claude Desktop. Planned, in order: 1.4 lessons enforced at the point of use (PreToolUse guards, recurrence detection, subagent coverage, plugin packaging); 1.5 freshness checks and contradiction flags. Version numbers only go forward.
+The full roadmap, with the research behind it, is in [docs/ROADMAP.md](docs/ROADMAP.md). In short: 1.0.3 fixed correction false alarms and compaction loss; 1.1.0 shipped concurrent sessions, the first step of replicated memories, described below; 1.2.0 shipped a quality suite, recall and detector fixes, and a benchmark of whether corrections stick. 1.3.0 shipped `mfl mcp` for assistants without hooks, with install steps for Grok Bot and a package for Claude Desktop. 1.3.1 folded every skill into the one `mem-fusion` skill and made the changelog the upgrade procedure. Planned, in order: 1.4 lessons enforced at the point of use (PreToolUse guards, recurrence detection, subagent coverage, plugin packaging); 1.5 freshness checks and contradiction flags. Version numbers only go forward.
 
 ### Replicated memories (in progress)
 

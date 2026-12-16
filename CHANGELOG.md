@@ -56,7 +56,15 @@ Rules that hold in every upgrade:
 
 ## [Unreleased]
 
-Planned as 1.3.1: one skill.
+### Upgrade to the unreleased state
+
+Nothing beyond the pull.
+
+---
+
+## [1.3.1] — 2026-12-16
+
+One skill. Everything mem-fusion asks of an assistant is in `skills/mem-fusion/`, and this file became the upgrade procedure. No change to recall, capture or the store. 190 tests.
 
 ### Changed
 - **One skill, `mem-fusion`, holds every capability.** `be-creative`, `self-reflection` and `mem-fusion-dev` are no longer separate skills: each is a part of `skills/mem-fusion/`, read only when it is asked for (`references/creative.md`, `references/reflect.md`, `references/dev.md`). One link installs everything. The skill's description covers all of their triggers, and `/mem-fusion <capability>` starts one by name: `audit`, `upgrade`, `creative`, `reflect`, `dev`.
@@ -80,7 +88,7 @@ From 1.3.0.
 | Claude Desktop | Nothing beyond the pull |
 | Grok Bot | Nothing beyond the pull. The bot uses the server and its standing rule, not the skill |
 
-Check: `ls -l ~/.claude/skills/ | grep mem-fusion` shows exactly one link, to `skills/mem-fusion`. `ls ~/code/mem-fusion/skills` shows only `mem-fusion`. `grep -rn "skills/self-reflection\|skills/be-creative\|skills/mem-fusion-dev" ~/Library/LaunchAgents 2>/dev/null` prints nothing. In a new session, `/mem-fusion creative a test problem` shows the status line `mem-fusion ▸ creative (experimental) · N distant memories`.
+Check: `ls -l ~/.claude/skills/ | grep mem-fusion` shows exactly one link, to `skills/mem-fusion`. The test suite reports 190 tests, all passing. `ls ~/code/mem-fusion/skills` shows only `mem-fusion`. `grep -rn "skills/self-reflection\|skills/be-creative\|skills/mem-fusion-dev" ~/Library/LaunchAgents 2>/dev/null` prints nothing. In a new session, `/mem-fusion creative a test problem` shows the status line `mem-fusion ▸ creative (experimental) · N distant memories`.
 
 ---
 

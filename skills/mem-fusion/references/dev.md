@@ -1,9 +1,6 @@
----
-name: mem-fusion-dev
-description: "Two-session development of the mem-fusion codebase: one session is the architect (designs, writes briefs, reviews, improves and lands every change) and another is the engineer (builds one brief at a time in its own worktree). Load it whenever the user assigns a role (\"you are the architect\", \"you're the engineer\", \"take the coding role\"), asks to brief, hand off, pick up, review or land mem-fusion work, or starts a session that will write or review mem-fusion code alongside another session. Both roles are defined here; the user says which one this session holds."
----
+# Development roles: architect and engineer
 
-# mem-fusion-dev
+Part of the mem-fusion skill. Use this file when the user assigns a role ("you are the architect", "you're the engineer"), asks to brief, hand off, pick up, review or land mem-fusion work, or starts a session that will write or review mem-fusion code alongside another session.
 
 Two sessions develop mem-fusion together. The **architect** decides what is built and whether it is good enough to ship. The **engineer** builds it. The split exists for one reason: a reviewer who did not write the code reads what is there, while the author reads what they meant. Keeping the roles in separate sessions keeps that independence, and keeps the architect's context free for design instead of full of edit-by-edit detail.
 
@@ -38,7 +35,7 @@ Three things follow from how GitHub works here:
 - **The same account cannot approve its own pull request.** The architect's review is posted as a comment review whose first line is the verdict: `**Architect: approved**` or `**Architect: changes requested**`.
 - **It is all public.** No personal names, paths, figures or prompts, and nothing from the user's own files. Write the text to a file and run `scripts/privacy_scan.sh --text <file>` before posting it; post with `--body-file`. It must print `privacy_scan: clean`.
 
-Two things stay on the machine. The engineer's code lives in a **worktree** on `dev/<task>`, and each task has a **workstream** (see the mem-fusion skill, "Working alongside other sessions") that records who holds which step. The workstream carries no discussion: its steps name the issues, and its only job is the claim.
+Two things stay on the machine. The engineer's code lives in a **worktree** on `dev/<task>`, and each task has a **workstream** (see `SKILL.md`, "Working alongside other sessions") that records who holds which step. The workstream carries no discussion: its steps name the issues, and its only job is the claim.
 
 Why a worktree and not a branch in the main checkout: the main checkout is usually the live install. The hooks run its `bin/mfl` and the skills are symlinks into it, so half-built code there would run in every session on the machine, including these two. `main` in the main checkout stays releasable at all times.
 

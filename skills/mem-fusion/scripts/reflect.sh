@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Self-reflection: one unattended Claude Code run that reviews the day's work and the
 # whole memory store, improves the rules, and measures yesterday's improvements.
-# Schedule it daily (launchd or cron; see SKILL.md). Configuration, all optional:
+# Schedule it daily (launchd or cron; see references/reflect.md). Configuration, all optional:
 #   SR_HOME     working folder: PROMPT.md, log.md, logs/       (~/.local/share/mem-fusion/self-reflection)
 #   SR_TARGETS  files under ~/.claude the run may change, besides the ledger and memory ("CLAUDE.md")
 #   SR_EDIT     extra paths outside ~/.claude it may edit, as permission globs, space-separated
@@ -12,8 +12,8 @@
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 SKILL=${0:A:h:h}; REPO=${SKILL:h:h}; C=$HOME/.claude
 SR=${SR_HOME:-$HOME/.local/share/mem-fusion/self-reflection}; mkdir -p $SR/logs; cd $SR
-[[ -f PROMPT.md ]] || cp $SKILL/PROMPT.template.md PROMPT.md
-[[ -f log.md ]] || cp $SKILL/log.template.md log.md
+[[ -f PROMPT.md ]] || cp $SKILL/templates/reflect-prompt.md PROMPT.md
+[[ -f log.md ]] || cp $SKILL/templates/reflect-log.md log.md
 AUDIT=$REPO/skills/mem-fusion/scripts/audit_memory.py
 DAY=$(date +%Y-%m-%d); LOG=$SR/logs/$DAY.log; BAK=$SR/logs/backup-$DAY
 TARGETS=(${=SR_TARGETS:-CLAUDE.md})

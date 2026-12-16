@@ -8,6 +8,7 @@ import json
 import math
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -681,7 +682,7 @@ class TestPendingQueue(Base):
 
 
 class TestBeCreative(Base):
-    """/be-creative (experimental): distant, spread, non-lexical, rotating, one prompt only."""
+    """`/mem-fusion creative` (experimental): distant, spread, non-lexical, rotating, one prompt only."""
     def setUp(self):
         super().setUp()
         topics = ["sourdough starter feeding schedule and hydration", "marathon taper and carbohydrate loading",
@@ -712,15 +713,26 @@ class TestBeCreative(Base):
         self.assertFalse(set(f.key for f in b) & set(f.key for f in c))
 
     def test_hook_overrides_one_prompt_only(self):
-        r = hooks.prompt_submit({"session_id": "s", "prompt": "/be-creative no, that's wrong: make the weekly report fun"})
+        r = hooks.prompt_submit({"session_id": "s", "prompt": "/mem-fusion creative no, that's wrong: make the weekly report fun"})
         self.assertIn("<mem-fusion-far", r["context"])
         self.assertIn("EXPERIMENTAL", r["context"])
         self.assertNotIn("<mem-fusion-correction", r["context"])
         self.assertNotIn("<mem-fusion-recall", r["context"])
-        self.assertIn("be-creative (experimental)", r["status"])
+        self.assertIn("creative (experimental)", r["status"])
         r2 = hooks.prompt_submit({"session_id": "s", "prompt": "no, that's wrong: the weekly report goes out on Fridays"})
         self.assertNotIn("<mem-fusion-far", r2["context"])
         self.assertIn("<mem-fusion-correction", r2["context"])
+
+    def test_old_command_and_lookalikes_are_ordinary_prompts(self):
+        for prompt in ("/be-creative make the weekly report fun", "/mem-fusion creatively make the weekly report fun",
+                       "/mem-fusion upgrade"):
+            r = hooks.prompt_submit({"session_id": "old", "prompt": prompt})
+            self.assertNotIn("<mem-fusion-far", r["context"], prompt)
+            self.assertNotIn("creative (experimental)", r["status"], prompt)
+
+    def test_command_alone_asks_for_a_problem(self):
+        r = hooks.prompt_submit({"session_id": "bare", "prompt": "/mem-fusion creative"})
+        self.assertIn("No problem was given", r["context"])
 
     def test_no_vectors_falls_back(self):
         with mock.patch.object(embed, "embed", down_embed):
@@ -816,6 +828,39 @@ class TestScale(Base):
 
 class BundledSkillTests(unittest.TestCase):
     """The skill ships in the repo; the indexer must parse lessons with its script."""
+
+    SKILL = ROOT / "skills/mem-fusion"
+
+    def test_there_is_one_skill(self):
+        self.assertEqual(sorted(p.name for p in (ROOT / "skills").iterdir() if p.is_dir()), ["mem-fusion"])
+        self.assertEqual([p.relative_to(ROOT).as_posix() for p in ROOT.glob("skills/**/SKILL.md")],
+                         ["skills/mem-fusion/SKILL.md"])
+
+    def test_capability_table_and_reference_files_agree(self):
+        text = (self.SKILL / "SKILL.md").read_text()
+        named = set(re.findall(r"`(references/[a-z-]+\.md)`", text))
+        on_disk = {p.relative_to(self.SKILL).as_posix() for p in (self.SKILL / "references").glob("*.md")}
+        self.assertEqual(named, on_disk)
+        for ref in on_disk:
+            self.assertFalse((self.SKILL / ref).read_text().startswith("---"), f"{ref} keeps skill frontmatter")
+
+    def test_no_file_names_a_removed_skill_path(self):
+        gone = re.compile(r"skills/(be-creative|self-reflection|mem-fusion-dev)\b")
+        for p in [*self.SKILL.rglob("*"), *(ROOT / "mfl").glob("*.py"), ROOT / "bin/mfl", ROOT / "INSTALL.md",
+                  ROOT / "README.md"]:
+            if p.is_file() and p.suffix != ".pyc":
+                self.assertIsNone(gone.search(p.read_text(errors="replace")), str(p))
+
+    def test_reflect_runner_finds_its_files(self):
+        sh = (self.SKILL / "scripts/reflect.sh").read_text()
+        for rel in ("templates/reflect-prompt.md", "templates/reflect-log.md", "scripts/digest.py",
+                    "scripts/audit_memory.py"):
+            self.assertTrue((self.SKILL / rel).is_file(), rel)
+        self.assertIn("$SKILL/templates/reflect-prompt.md", sh)
+        self.assertIn("$SKILL/templates/reflect-log.md", sh)
+        self.assertIn("$SKILL/scripts/digest.py", sh)
+        if shutil.which("zsh"):   # the runner is a zsh script; CI images may not have zsh
+            self.assertEqual(subprocess.run(["zsh", "-n", str(self.SKILL / "scripts/reflect.sh")]).returncode, 0)
 
     def test_template_and_one_lesson_parse(self):
         from mfl import sources

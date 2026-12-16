@@ -4,7 +4,7 @@
 
   mfl index [--full] [--quiet]      refresh the index from lessons.md + memory files
   mfl search "text" [--all]          hybrid search; --all shows gated-out hits with scores
-  mfl far "problem" [-k N] [--seed N] [--exclude-type T]   distant memories for /be-creative (experimental)
+  mfl far "problem" [-k N] [--seed N] [--exclude-type T]   distant memories for creative mode (experimental)
   mfl stats                          index, vector and pending counts
   mfl pending [list|resolve P L|dismiss P]
   mfl backfill [--since YYYY-MM-DD]  scan past transcripts for unrecorded corrections
@@ -88,7 +88,7 @@ def main():
         con = db.connect()
         items, info = far.far(a.problem, con=con, k=a.k, seed=a.seed,
                               exclude=tuple(a.exclude_type) if a.exclude_type else None, timeout=10.0)
-        print(f"EXPERIMENTAL be-creative  seed={info['seed']}  sampled={info['sampled']}  band={info['band']}  "
+        print(f"EXPERIMENTAL creative mode  seed={info['seed']}  sampled={info['sampled']}  band={info['band']}  "
               f"vector={'on' if info['vector'] else 'OFF'}")
         for f in items:
             d = f"{f.distance:.3f}" if f.distance is not None else "  -  "

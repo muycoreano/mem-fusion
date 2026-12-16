@@ -3,7 +3,7 @@ SELF-REFLECTION JOB (daily, unattended). Work in {{SR_HOME}}/. Use full paths, n
 Goal: the user never has to give the same correction twice, and each day's work is measurably better than the day before. The user has asked Claude to make its improvements itself. Judge every step by the goal; skip what doesn't move it.
 
 1. Gather (read-only):
-   - `python3 -I {{REPO}}/skills/self-reflection/scripts/digest.py 24`: the last 24 hours of sessions (typed and scheduled prompts, final replies, flagged corrections, tool errors), fixed metrics, and `memory_store` (every memory folder with its audit findings; the ledger, CLAUDE.md and skill paths).
+   - `python3 -I {{REPO}}/skills/mem-fusion/scripts/digest.py 24`: the last 24 hours of sessions (typed and scheduled prompts, final replies, flagged corrections, tool errors), fixed metrics, and `memory_store` (every memory folder with its audit findings; the ledger, CLAUDE.md and skill paths).
    - The whole memory store, not only today's sessions: every staged memory file (stage/memory/), the full ledger (stage/lessons.md), and the staged instruction files (stage/claude/).
    - log.md: the latest entry's "Improvements made" table.
    - `{{REPO}}/bin/mfl pending list`.

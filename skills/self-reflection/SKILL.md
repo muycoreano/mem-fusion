@@ -13,7 +13,7 @@ It is optional and needs the mem-fusion skill and hooks installed.
 
 | Step | What | Uses |
 |---|---|---|
-| Gather | The last 24 hours of sessions and the whole memory store | `scripts/digest.py`: transcripts, the correction detector from `mfl.capture`, the mem-fusion audit on every memory folder |
+| Gather | The sessions since the last entry (at least 24 hours) and the whole memory store | `scripts/digest.py`: transcripts, the correction detector from `mfl.capture`, the mem-fusion audit on every memory folder |
 | Score | Yesterday's improvements against their own criteria | `log.md` |
 | Reflect | Today's costliest patterns and their root causes; the store's contradictions, stale facts, duplicates, recurring lessons, rules that never trigger | The ledger, memory, CLAUDE.md, skills |
 | Improve | One change per finding, in the home the mem-fusion routing gives it, each with a checkable criterion | Staged copies, audited before install |
@@ -28,11 +28,11 @@ It is optional and needs the mem-fusion skill and hooks installed.
 - `linked_replies_over_100_words`: replies that link to their result and still run long, which usually means the reply restates what the link holds;
 - `tool_errors`, and `tool_errors_refused`: the share that were permission refusals, each a lost turn in an unattended run that a better-worded job prompt avoids;
 - `audit_errors`, `audit_warnings`, `lessons_recurring` across the store;
-- `memories_appended`: memory files with a dated section or bullet newer than their own `as_of`. Sessions tend to add "- <date>: ..." notes at the bottom while the summary at the top still states the old fact, and the next session acts on the summary. Each one is named in the findings; fix it by rewriting the lines the note overrules and moving `as_of`, not by deleting the note.
+- `memories_appended`: memory files with a dated section or bullet newer than their own `as_of`, or whose last line is a dated bullet (an append that also moved `as_of` to the same day). Sessions tend to add "- <date>: ..." notes at the bottom while the summary at the top still states the old fact, and the next session acts on the summary. Each one is named in the findings; fix it by rewriting the lines the note overrules and moving `as_of`, not by deleting the note.
 
 A good criterion names one of these with a target ("replies_over_150_words ≤ 2"), or a check a reader of the transcripts can settle ("no correction about X"). Pick the narrowest metric the change can move: a fix to job prompts is judged by `tool_errors_refused`, not by all tool errors, which include network faults no rule prevents.
 
-Every turn in the digest carries the time it was sent (`at`). An improvement is scored only on turns sent after it was installed, which is the time the previous entry was written, not its date: a run made just after midnight leaves a full day of turns to score that evening. Turns that a resumed or forked session repeats in a second transcript file are counted once. A reply is paired with the prompt its transcript record descends from, so two processes writing one session file do not swap replies, and text injected before a turn has replied (a skill reload, a hand-back) stays inside that turn instead of taking its reply. A prompt typed while a turn is running is stored as a list of text blocks and is read like any other.
+Every turn in the digest carries the time it was sent (`at`). An improvement is scored only on turns sent after it was installed, which is the time the previous entry was written, not its date: a run made just after midnight leaves a full day of turns to score that evening. Turns that a resumed or forked session repeats in a second transcript file are counted once. A reply is paired with the prompt its transcript record descends from, so two processes writing one session file do not swap replies, and text injected before a turn has replied (a skill reload, a hand-back) stays inside that turn instead of taking its reply. A background task's notification that arrives after the reply (an artifact or job watcher firing) opens its own `injected` turn, so the answer to it does not overwrite the reply to the user's prompt. A prompt typed while a turn is running is stored as a list of text blocks and is read like any other.
 
 When a rule has failed under several wordings while it was in context every time, another wording is not a fix. Say so in the entry, stop editing the rule, and name the check that would enforce it where the reply or action is made (a hook, a test, a gate), even when installing that check is outside what the run may change. Once that is said, stop carrying the rule as an improvement too: a frozen rule re-scored "not met" every day drags the score down without anything left to change, and hides whether the day's actual changes worked. Move it to a watched metric named in "What happened" (its value and trend each day) until the check exists, and score it again only when something new is installed.
 
@@ -77,7 +77,7 @@ Schedule it daily. On macOS, a launchd agent (`~/Library/LaunchAgents/<label>.pl
 7 21 * * *  SR_HOME=$HOME/.local/share/mem-fusion/self-reflection $HOME/code/mem-fusion/skills/self-reflection/scripts/run.sh
 ```
 
-Pick an evening time so the day's sessions are in.
+Pick an evening time so the day's sessions are in. It can also be run by hand instead of on a schedule: the digest window is the time since the last entry, so nothing is skipped or reviewed twice.
 
 ## Boundaries
 

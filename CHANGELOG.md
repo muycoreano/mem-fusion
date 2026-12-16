@@ -56,12 +56,30 @@ Rules that hold in every upgrade:
 
 ## [Unreleased]
 
+Planned as 1.3.1: one skill.
+
 ### Changed
+- **One skill, `mem-fusion`, holds every capability.** `be-creative`, `self-reflection` and `mem-fusion-dev` are no longer separate skills: each is a part of `skills/mem-fusion/`, read only when it is asked for (`references/creative.md`, `references/reflect.md`, `references/dev.md`). One link installs everything. The skill's description covers all of their triggers, and `/mem-fusion <capability>` starts one by name: `audit`, `upgrade`, `creative`, `reflect`, `dev`.
+- **`/be-creative <problem>` is now `/mem-fusion creative <problem>`.** The prompt hook answers to the new command only.
+- **The self-reflection runner moved** from `skills/self-reflection/scripts/run.sh` to `skills/mem-fusion/scripts/reflect.sh`; `digest.py` sits beside it and the two templates are in `skills/mem-fusion/templates/`.
 - **`CHANGELOG.md` is the upgrade procedure.** It opens with the steps an AI agent follows to upgrade an install, and every version now ends with an "Upgrade to" section: what to do on each surface, which steps are the user's, and how to check the result. `INSTALL.md` sends an existing install here in place of reinstalling.
 
-### Upgrade to the unreleased state
+### Removed
+- `skills/be-creative/`, `skills/self-reflection/` and `skills/mem-fusion-dev/`.
 
-Nothing beyond the pull.
+### Upgrade to 1.3.1
+
+From 1.3.0.
+
+| Surface | Steps |
+|---|---|
+| Claude Code | 1. Remove the links to the three skills that no longer exist, where present: `for s in be-creative self-reflection mem-fusion-dev; do [ -L ~/.claude/skills/$s ] && rm ~/.claude/skills/$s; done`. Only links are removed; a real folder of that name is the user's and is left alone. 2. Make sure the one link is there: `ln -sfn ~/code/mem-fusion/skills/mem-fusion ~/.claude/skills/mem-fusion`. 3. Start a new session, or run `/hooks`, so the skill list reloads |
+| Claude Code with self-reflection scheduled | `User:` in the scheduled job and in any wrapper script of the user's, change `skills/self-reflection/scripts/run.sh` to `skills/mem-fusion/scripts/reflect.sh`, and any other path under `skills/self-reflection/` to its new place under `skills/mem-fusion/`. Find them with `grep -rn "skills/self-reflection" ~/Library/LaunchAgents ~/.config 2>/dev/null; crontab -l | grep self-reflection`. The user's own folder with its prompt and log does not move |
+| Anyone who typed `/be-creative` | Nothing to change; tell the user the command is now `/mem-fusion creative <problem>` |
+| Claude Desktop | Nothing beyond the pull |
+| Grok Bot | Nothing beyond the pull. The bot uses the server and its standing rule, not the skill |
+
+Check: `ls -l ~/.claude/skills/ | grep mem-fusion` shows exactly one link, to `skills/mem-fusion`. `ls ~/code/mem-fusion/skills` shows only `mem-fusion`. `grep -rn "skills/self-reflection\|skills/be-creative\|skills/mem-fusion-dev" ~/Library/LaunchAgents 2>/dev/null` prints nothing. In a new session, `/mem-fusion creative a test problem` shows the status line `mem-fusion ▸ creative (experimental) · N distant memories`.
 
 ---
 

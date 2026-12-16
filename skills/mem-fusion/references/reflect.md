@@ -83,7 +83,7 @@ Configuration, all optional:
 | `MFL_REFLECT_THRESHOLD` | `5` | New or changed memories and lessons that make a run due |
 | `MFL_REFLECT_CMD` | the bundled `scripts/reflect.sh` | The program a run starts: your own wrapper, for example one that sets the `SR_*` variables |
 
-What counts: each live memory or lesson whose content differs from the baseline the last successful run saved, once, however often it changed. Workstream memories, retired and superseded items and the pending-correction queue do not count. The run's own edits are in the new baseline, so they never count toward the next run. The first check after turning a mode on saves a baseline and starts nothing. A run that fails is not tried again that day and is due again the next.
+What counts: each live memory or lesson whose content differs from the baseline the last successful run saved, once, however often it changed. A lesson that recurred counts through its `as_of`, which moves to the day it recurred. Workstream memories, retired and superseded items and the pending-correction queue do not count. The run's own edits are in the new baseline, so they never count toward the next run. The first check after turning a mode on saves a baseline and starts nothing. A run that fails is not tried again that day and is due again the next.
 
 The default is `off` because a run spends model tokens and changes rules with nobody watching.
 

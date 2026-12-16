@@ -192,7 +192,10 @@ def start_detached() -> bool:
         hand_lock_to(p.pid)
         return True
     except Exception:
-        release_lock()
+        try:   # today's start stays recorded, so a start that cannot be made is not retried all day
+            save_state((load_state() or {"baseline": {}}) | {"last_result": "could not start"})
+        finally:
+            release_lock()
         raise
 
 

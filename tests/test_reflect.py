@@ -186,6 +186,18 @@ class TestWhenARunStarts(Reflect):
             self.learn(2)                                       # the same two files, rewritten
         self.assertEqual(self.count(), 2)
 
+    def test_a_lesson_that_recurred_counts_through_its_as_of(self):
+        ledger = self.s.ledger_path.read_text()
+        self.assertIn("- **seen:** 1", ledger)
+        self.s.ledger_path.write_text(ledger.replace("- **seen:** 1", "- **seen:** 2", 1))
+        self.mfl("index")
+        self.assertEqual(self.count(), 0)    # the number alone is not in the hash: counting it would re-embed
+        ledger = self.s.ledger_path.read_text()
+        first = ledger.index("- **as_of:** ")
+        self.s.ledger_path.write_text(ledger[:first] + "- **as_of:** 2026-12-01" + ledger[ledger.index("\n", first):])
+        self.mfl("index")
+        self.assertEqual(self.count(), 1)    # what the skill does on a recurrence: raise seen, move as_of
+
     def test_twenty_workstream_claims_leave_the_count_unchanged(self):
         self.learn(2)
         self.assertEqual(self.mfl("work", "new", "port-report", "Port the report", "Read it", "Write it").returncode, 0)
@@ -356,6 +368,19 @@ class TestTheDefaultCostsNothing(unittest.TestCase):
                 mock.patch.object(reflect, "start_detached", side_effect=AssertionError("started")), \
                 self.assertLogs("mfl.reflect", "ERROR"):
             self.assertIsNone(reflect.check("SessionEnd"))
+
+    def test_a_start_that_cannot_be_made_is_recorded_and_the_lock_released(self):
+        import tempfile
+        d = Path(tempfile.mkdtemp())
+        with mock.patch.object(config, "DATA_DIR", d), mock.patch.object(config, "LOG_PATH", d / "mfl.log"), \
+                mock.patch.object(reflect.subprocess, "Popen", side_effect=OSError("no process")):
+            reflect.save_state({"baseline": {}, "last_start": None, "last_result": None})
+            with self.assertRaises(OSError):
+                reflect.start_detached()
+            st = reflect.load_state()
+            self.assertEqual(st["last_result"], "could not start")
+            self.assertTrue(reflect.started_today(st))          # not retried all day
+            self.assertFalse(reflect.lock_path().exists())
 
     def test_an_unknown_mode_is_off(self):
         with mock.patch.object(config, "REFLECT", "always"), \

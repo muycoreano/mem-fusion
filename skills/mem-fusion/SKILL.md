@@ -46,7 +46,7 @@ Do all of it in the same turn. A correction saved "later" is usually never saved
 
 1. **Fix the work first.** The right answer matters more than an account of the wrong one. No apology paragraph.
 2. **Find the cause, not just the symptom.** What let the error through: an unlabeled assumption, a stale snapshot, a memory you did not read, a figure recalled instead of looked up, a question already answered? The cause decides the rule.
-3. **Check whether you already knew.** Search the ledger and memory (`mfl search "…" --all`). If the lesson exists, this is a recurrence: raise `seen`, and treat its current home as not working (see Promotion).
+3. **Check whether you already knew.** Search the ledger and memory (`mfl search "…" --all`). If the lesson exists, this is a recurrence: raise `seen`, set `as_of` to today, and treat its current home as not working (see Promotion).
 4. **Route the rule to the home that owns it** (table below), then add or update the ledger entry pointing to it.
 5. **Tell the user in one or two lines** what changed and where it was saved:
 

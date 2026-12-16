@@ -64,7 +64,7 @@ Nothing beyond the pull.
 
 ## [1.3.2] — 2026-12-16
 
-Self-reflection starts itself. If nothing was learned there is nothing to reflect on, so what starts a run is the number of memories and lessons that are new or changed since the last one, not a clock. No scheduled job is needed. Off by default. 217 tests.
+Self-reflection starts itself. If nothing was learned there is nothing to reflect on, so what starts a run is the number of memories and lessons that are new or changed since the last one, not a clock. No scheduled job is needed. Off by default. 218 tests.
 
 ### Added
 - **Self-reflection starts when enough was learned.** With `MFL_REFLECT=auto`, the `SessionEnd` hook (or the next `SessionStart`, for a session that was never closed) starts a run, detached, when `MFL_REFLECT_THRESHOLD` (default 5) memories and lessons are new or changed since the last successful run. At most one start per calendar day. The run's own edits, workstream memories, retired items and the pending queue do not count; a lesson that recurred counts through its `as_of`. `MFL_REFLECT=ask` only tells the assistant a run is due; `off`, the default, does nothing. Design: `docs/design/auto-reflection.md`. (#39)
@@ -86,7 +86,7 @@ From 1.3.1.
 | Claude Desktop | Nothing beyond the pull |
 | Grok Bot | Nothing beyond the pull. There are no hooks there, so nothing starts by itself; `mfl reflect` needs Claude Code and does not apply |
 
-Check: `~/code/mem-fusion/bin/mfl reflect --status` prints the mode and either a count against the threshold or "no baseline yet". With a mode set, end a session and run it again: it prints a count. The test suite reports 217 tests, all passing.
+Check: `~/code/mem-fusion/bin/mfl reflect --status` prints the mode and either a count against the threshold or "no baseline yet". With a mode set, end a session and run it again: it prints a count. The test suite reports 218 tests, all passing.
 
 ---
 

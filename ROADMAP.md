@@ -1,6 +1,49 @@
 # mem-fusion roadmap
 
-Status: **proposed**, 2026-12-10. Written from three research passes on the same day: user-reported pain (GitHub issues and Hacker News), the landscape of memory tools, and what Anthropic has shipped. Sources are at the end. Items marked *(inference)* are judgement, not a source's claim.
+What has shipped, what is on `main` waiting for a number, and what is planned. This file is corrected at every release: the release gets a row with its date, its item leaves the plan, and anything the build showed to be wrong is fixed here. `CHANGELOG.md` has the detail of each release and the steps to upgrade to it.
+
+Last updated: 2026-12-16, at release 1.3.2.
+
+## Releases
+
+| Version | Released | What it was |
+|---|---|---|
+| 1.3.2 | 2026-12-16 | Self-reflection starts itself when enough was learned (a count of new or changed memories and lessons), at most once a day, with no scheduled job; `mfl reflect` |
+| 1.3.1 | 2026-12-16 | Every skill folded into the one `mem-fusion` skill; the changelog became the upgrade procedure |
+| 1.3.0 | 2026-12-15 | `mfl mcp` for assistants without hooks: install steps for Grok Bot and a package for Claude Desktop |
+| 1.2.0 | 2026-12-13 | Quality suite with gated metrics, recall and correction-detector fixes, the Corrected-Once benchmark |
+| 1.1.0 | 2026-12-13 | Concurrent sessions: workstreams, step leases, fencing tokens, a guard on files another session holds |
+| 1.0.3 | 2026-12-12 | Correction false alarms from non-user text fixed; rules survive compaction |
+| 1.0.2 | 2026-12-08 | The skill and an empty ledger ship in the repository |
+| 1.0.1 | 2026-12-07 | Sized and measured for tens of thousands of memories |
+| 1.0.0 | 2026-12-07 | Rewrite on sqlite-vec with markdown files as the source; replaced the 0.x stack |
+
+**Version numbers only go forward.** A release takes the next number after the last one shipped, whatever this roadmap called the work beforehand, and a shipped number is never renamed or reused. The numbers under "Planned" are the intended order, not reservations.
+
+## On main, not yet released
+
+- **Lesson guards** (landed 2026-12-16, #29). A lesson's optional `guard` line makes the PreToolUse hook hold a matching tool call once, with the rule as the reason; the same call sent again goes through. First piece of "enforce at the point of use". Not yet tried in a live session.
+
+## Planned, in order
+
+| Planned as | Work | State |
+|---|---|---|
+| 1.4 | Enforce at the point of use: lesson guards, recurrence detection, subagent coverage, plugin packaging (§6) | Guards are on main; the rest is not started |
+| alongside 1.4 | Prove it: an outcome dashboard and published Corrected-Once results (§6) | Benchmark shipped in 1.2.0; the rest is not started |
+| 1.5 | Trust the store: freshness, validate before use, contradiction flags, privacy scan for memories (§6) | Not started |
+| takes a number when built | Replication between agents that each run mem-fusion ([design](docs/design/replicated-memory.md)) | Designed 2026-12-16, not built; open questions in the design's §14 |
+| takes a number when built | Assistants that cannot run code, as guests ([memory-replica.md](docs/design/memory-replica.md) §8) | Designed, not built |
+| not scheduled | A messaging layer between sessions; a benchmark against other memory tools | Ideas only |
+
+## How this file is kept
+
+At every release, in the same commit as the changelog section and the version: add the row to "Releases" with the date, move what shipped out of "On main" and "Planned", correct any description the build proved wrong, and set "Last updated". When work lands on `main` without a release, add it to "On main, not yet released". A test checks that every version in `CHANGELOG.md` has a row here with the same date.
+
+---
+
+# Research and reasoning
+
+Written 2026-12-10 from three research passes on the same day: user-reported pain (GitHub issues and Hacker News), the landscape of memory tools, and what Anthropic has shipped. Sources are at the end. Items marked *(inference)* are judgement, not a source's claim. The plan in §6 is kept current with the tables above; §1 to §5 are as researched on that date.
 
 ## 1. Thesis
 
@@ -114,16 +157,14 @@ Score = pain (§2) × chance Anthropic won't solve it (§4) × fit with mem-fusi
 | 8 | Personal data ends up in memory | 1 | 3 | 3 | 9 |
 | 9 | Divergent retrieval for creative work | 1 | 3 | 2 | 6 |
 
-## 6. Roadmap
+## 6. The plan in detail
 
 **North-star metric: the repeat-correction rate.** It is the share of the user's corrections that cover a situation already in the ledger. A target is set once a baseline is measured. Guardrails:
 - prompt-hook p95 latency of 250 ms or less;
 - off-topic injections of 1 or fewer per 20 prompts;
 - false correction flags of 5% or less.
 
-**Version numbers only go forward.** A release takes the next number after the last one shipped, whatever this roadmap called the work beforehand, and a shipped number is never renamed or reused. Shipped so far: 1.1.0 (concurrent sessions) and 1.2.0 (quality suite, recall and detector fixes), both 2026-12-13. The numbers below are the planned order, not reservations.
-
-### 1.0.3: fix what the research exposed (days)
+### 1.0.3: fix what the research exposed (shipped 2026-12-12)
 
 - **Done (2026-12-12): Stop flagging non-user text as corrections.** The prompt hook runs on any text that comes in as a user turn, including subagent hand-backs (`<agent-message …>`) and system notifications. In the author's own use on 2026-12-10, 3 of 4 pending corrections were subagent reports. Skip prompts that begin with harness frames.
   *Measure:* the false-flag rate on a labelled set that includes agent messages.
@@ -135,31 +176,30 @@ Score = pain (§2) × chance Anthropic won't solve it (§4) × fit with mem-fusi
   *Measure:* the share of recalled lessons still in context after a forced compaction (test with a synthetic transcript).
 - **Housekeeping:** close issue #3 (it refers to `install.sh`, which 1.0 removed).
 
-### One memory everywhere, many sessions at once (1.1.0 and 1.3.0 shipped)
+### One memory everywhere, many sessions at once (1.1.0 shipped 2026-12-13, 1.3.0 shipped 2026-12-15)
 
-One user works anywhere, in as many sessions as they like, and memory follows without collisions. Design: [memory-replica.md](design/memory-replica.md). It is built in four steps, and each one is useful alone: concurrent sessions (shipped as 1.1.0), `mfl mcp` for assistants without hooks (shipped as 1.3.0: run on Grok Bot, packaged for Claude Desktop and not yet observed there), then replication between agents and guest assistants, which take a number when they are built.
+One user works anywhere, in as many sessions as they like, and memory follows without collisions. Design: [memory-replica.md](docs/design/memory-replica.md). It is built in four steps, and each one is useful alone: concurrent sessions (shipped as 1.1.0), `mfl mcp` for assistants without hooks (shipped as 1.3.0: run on Grok Bot, packaged for Claude Desktop and not yet observed there), then replication between agents and guest assistants, which take a number when they are built.
 
 1. **Concurrent sessions:** leases on workstream steps, fencing tokens, a PreToolUse deny on resources another session holds, and compare-and-swap memory writes. This comes first because every later step adds writers.
 2. **Assistants without hooks (Desktop chat, Cowork, Grok Bot):** `mfl mcp` gives them the store and recall through four tools; the work board is not offered yet. Shipped as 1.3.0, with a Desktop Extension package and install steps for Grok Bot, where the bot's own store is separate from the home one. It addresses §2 #4, and is dropped piece by piece as Anthropic ships the equivalent.
-3. **Replication between agents that each run mem-fusion** (a Grok Bot computer, another laptop): an append-only log of small text files in a shared folder, carried by the agent's own connector (no drive app or extra credential on the machine; code-run carriers are optional), file names that show what is new, a publish filter that shares nothing by default, and foreign lessons that stay leads until the user adopts them. Proposed 2026-12-16, not built: [replicated-memory.md](design/replicated-memory.md). It replaces the earlier plan to sync the memory directory between machines.
+3. **Replication between agents that each run mem-fusion** (a Grok Bot computer, another laptop): an append-only log of small text files in a shared folder, carried by the agent's own connector (no drive app or extra credential on the machine; code-run carriers are optional), file names that show what is new, a publish filter that shares nothing by default, and foreign lessons that stay leads until the user adopts them. Proposed 2026-12-16, not built: [replicated-memory.md](docs/design/replicated-memory.md). It replaces the earlier plan to sync the memory directory between machines.
 4. **Assistants that cannot run code:** guests push into quarantine, the user accepts or rejects, and guests read back a digest (memory-replica.md §8).
 
 Sharing memory between different people is a separate design that builds on this one.
 
-### 1.4: enforce at the point of use (weeks)
+### 1.4: enforce at the point of use (guards on main 2026-12-16; the rest planned)
 
 The top problem is a rule that was in context and still not followed. The fix that users and lesson-reflex point to is to fire the rule at the moment of action.
 
-- **PreToolUse lesson guard.** Each lesson gains an optional `guard:` field: a tool (Bash, Edit, Write, MCP name) and a pattern on the tool input.
-  - On a match, the hook injects the rule as `additionalContext`.
-  - For a lesson the user marks `block`, the hook returns `ask`.
-  - When the regex is unsure, fall back to vector similarity between the tool input and the lesson's triggers.
-  - Budget: under 20 ms with no embedding call when no guard matches.
+- **Done on main (2026-12-16, not yet in a release): PreToolUse lesson guard.** A lesson gains an optional `guard:` line, a tool and a pattern on the tool input. On a match the hook holds that one call and gives the rule as the reason; the same call sent again goes through, once per lesson per session.
+  - *Corrected from the first plan,* which injected the rule as `additionalContext` and allowed the call: Claude Code delivers that context with the tool result, after the action has run, so the rule would arrive too late.
+  - Cut, and not planned unless guards prove too weak: a per-lesson `block` or `ask` mode, and a vector-similarity fallback when the pattern does not match.
+  - Measured: 200 guards add about 7 ms to a tool call when nothing matches (ceiling 30 ms).
 - **Recurrence detection.** When a correction arrives and its nearest lesson scores above a threshold, the Stop hook raises that lesson's `seen` count itself. A recurring promoted lesson is flagged as "home failed", as the skill already describes. This produces the north-star metric automatically.
 - **SubagentStart coverage.** Inject the live rules and the lessons matching the subagent's task prompt, with a setting to turn it off for subagents that should start fresh.
 - **Packaging as a Claude Code plugin.** Hooks, skills and `mfl` as one install, with Ollama optional: keyword-only recall works without it and vectors are added when it appears. Adoption is about zero today; install friction is the cheapest thing to fix *(inference)*.
 
-### Prove it (benchmark shipped in 1.2.0; the rest runs alongside 1.4)
+### Prove it (benchmark shipped in 1.2.0, 2026-12-13; the rest runs alongside 1.4)
 
 Every memory tool publishes chat Q&A scores. None publishes whether the agent stopped repeating a corrected mistake.
 
@@ -168,7 +208,7 @@ Every memory tool publishes chat Q&A scores. None publishes whether the agent st
   - a later, differently worded session where the same situation comes up.
 
   The case passes if the agent does the right thing unprompted. It is scored with no memory, native auto memory, and mem-fusion. Scenarios are synthetic and public, no private transcripts, runnable by anyone with `claude -p`.
-- **A local outcome dashboard.** The self-reflection job already scores daily metrics. Add:
+- **A local outcome dashboard.** A self-reflection run already scores its metrics (since 1.3.2 it starts when enough was learned, not daily). Add:
   - the repeat-correction rate;
   - lessons obeyed versus violated after recall, judged from the next turns;
   - stale-memory quotes.
@@ -176,7 +216,7 @@ Every memory tool publishes chat Q&A scores. None publishes whether the agent st
   The output is one Markdown table per week.
 - **Publish the results**, including losses. If native auto memory matches mem-fusion on Corrected-Once, say so and narrow scope.
 
-### 1.5: trust the store (weeks)
+### 1.5: trust the store (planned)
 
 - **Freshness that knows the subject.**
   - A `ttl_days` field or a `decay: fast` class for fast-changing facts. Recall labels them "stale, recheck", and the audit lists them.
@@ -188,7 +228,7 @@ Every memory tool publishes chat Q&A scores. None publishes whether the agent st
 
 ### Experimental track
 
-`/mem-fusion creative` and the [creative-memory proposals](design/creative-memory.md) stay behind an experimental flag. Run the novelty meter (proposal 1) before building anything else from that design, and expand only if the meter shows ideas that are both new and kept.
+`/mem-fusion creative` and the [creative-memory proposals](docs/design/creative-memory.md) stay behind an experimental flag. Run the novelty meter (proposal 1) before building anything else from that design, and expand only if the meter shows ideas that are both new and kept.
 
 ## 7. Non-goals
 

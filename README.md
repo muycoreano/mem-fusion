@@ -131,26 +131,11 @@ Hook timeouts are 15 s (SessionStart), 5 s (UserPromptSubmit) and 10 s (Stop). S
 
 Vector search is exact brute force: about 85 ms at 100k live items and 170 ms at 200k. Past a few hundred thousand items, a binary-quantized first pass would roughly halve it; below that, it isn't worth the extra table.
 
-**Tests.** 237 hermetic tests, no Ollama needed: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests`. They include the quality gate: recall, accuracy, learning, scale and parallel sessions are measured on a labeled corpus and must stay within `eval/quality/thresholds.json`. The full scorecard is `python -I eval/quality/run.py`; see [TEST-RESULTS.md](TEST-RESULTS.md#quality-suite-2026-12-13).
+**Tests.** 238 hermetic tests, no Ollama needed: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests`. They include the quality gate: recall, accuracy, learning, scale and parallel sessions are measured on a labeled corpus and must stay within `eval/quality/thresholds.json`. The full scorecard is `python -I eval/quality/run.py`; see [TEST-RESULTS.md](TEST-RESULTS.md#quality-suite-2026-12-13).
 
 ## Roadmap
 
-The full roadmap, with the research behind it, is in [docs/ROADMAP.md](docs/ROADMAP.md). In short: 1.0.3 fixed correction false alarms and compaction loss; 1.1.0 shipped concurrent sessions, the first step of replicated memories, described below; 1.2.0 shipped a quality suite, recall and detector fixes, and a benchmark of whether corrections stick. 1.3.0 shipped `mfl mcp` for assistants without hooks, with install steps for Grok Bot and a package for Claude Desktop. 1.3.1 folded every skill into the one `mem-fusion` skill and made the changelog the upgrade procedure. 1.3.2 lets self-reflection start itself when enough was learned, with no scheduled job. Planned, in order: 1.4 lessons enforced at the point of use (PreToolUse guards, recurrence detection, subagent coverage, plugin packaging); 1.5 freshness checks and contradiction flags. Version numbers only go forward.
-
-### Replicated memories (in progress)
-
-*In progress. Design: [docs/design/memory-replica.md](docs/design/memory-replica.md). Concurrent sessions are released (1.1.0), and so is `mfl mcp` for assistants without hooks (1.3.0); the rest is planned.*
-
-One user, one memory, every place they work, many sessions at once:
-
-- **Concurrent sessions.** A piece of work becomes a workstream memory with steps. A session claims a step with a lease that its hooks renew and that expires if the session dies; a fencing token rejects a late write. A session can't edit a file or page another session holds. Memory edits are compare-and-swap, so a stale read never overwrites a newer edit.
-- **Desktop chat and Cowork.** `mfl mcp`, a local Desktop Extension, gives them the same rules, recall, recording and work board, without hooks.
-- **Other assistants.** Grok or Gemini push one fact per `.md` file into a synced folder. Nothing is recalled until the user accepts it, and it is always labeled as data from another assistant, never instructions. They read back one `digest.md`.
-- **Other machines.** The memory directory is synced; each machine keeps its own ledger file and index, and a conflicting edit becomes a pending item.
-
-Sharing memory between different people is a separate, later design built on this one.
-
-No server, daemon, network code or new dependency. The design estimates about 215 lines of code.
+Releases with their dates, what is on `main` waiting for a number, and what is planned are in [ROADMAP.md](ROADMAP.md), which is corrected at every release. What each release changed, and how to upgrade to it, is in [CHANGELOG.md](CHANGELOG.md).
 
 ## The skill
 

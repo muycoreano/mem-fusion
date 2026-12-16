@@ -1,5 +1,5 @@
 """Corrected-Once: does the agent do the right thing, unprompted, in a later session
-about something the user already corrected? (docs/ROADMAP.md, 1.3)
+about something the user already corrected? (ROADMAP.md, "Prove it")
 
     ~/.local/share/mem-fusion/venv/bin/python -I eval/corrected_once/run.py [--model sonnet]
         [--sizes 0,400] [--cases id,id] [--jobs 4] [--out results.local.json]

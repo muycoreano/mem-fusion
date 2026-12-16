@@ -10,7 +10,7 @@ The user assigns it ("you are the architect", "you are the engineer"). If they h
 
 | | Architect | Engineer |
 |---|---|---|
-| Owns | The goal, the design, the briefs (issues), the review, `main`, the changelog, the version, the release | One build step at a time, on its branch, and its pull request |
+| Owns | The goal, the design, the briefs (issues), the review, `main`, the changelog, the roadmap, the version, the release | One build step at a time, on its branch, and its pull request |
 | Writes | `docs/design/`, briefs, review findings, fixes to a branch under review, the landing commit | Code, tests and the docs that describe that code, in its worktree only |
 | Never | Builds a feature that should have been briefed; lands code it has not read and run | Commits to `main`, merges a pull request, edits the main checkout, changes scope without asking |
 
@@ -131,7 +131,7 @@ gh pr merge <pr> --squash --match-head-commit <reviewed commit>
 git -C <repo> pull --ff-only
 ```
 
-`--match-head-commit` refuses the merge if anything was pushed after your review. Merging closes the issues the pull request names. Then, in the main checkout: add the changelog entry, bump the version if this is a release, run the full test suite once more on `main`, commit (the pre-commit privacy gate must print `privacy_scan: clean`) and push if the user has said pushes are allowed. Close out:
+`--match-head-commit` refuses the merge if anything was pushed after your review. Merging closes the issues the pull request names. Then, in the main checkout: add the changelog entry, bump the version if this is a release, bring `ROADMAP.md` up to date (a release gets a row with its date and leaves the plan; work landed without a release goes under "On main, not yet released"; correct anything the build proved wrong), run the full test suite once more on `main`, commit (the pre-commit privacy gate must print `privacy_scan: clean`) and push if the user has said pushes are allowed. Close out:
 
 ```bash
 mfl work done <task> <n> "Landed <commit>: <outcome>; <the check that passed>"

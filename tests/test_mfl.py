@@ -845,6 +845,14 @@ class BundledSkillTests(unittest.TestCase):
         for ref in on_disk:
             self.assertFalse((self.SKILL / ref).read_text().startswith("---"), f"{ref} keeps skill frontmatter")
 
+    def test_the_roadmap_has_every_released_version_with_its_date(self):
+        root = Path(__file__).resolve().parent.parent
+        released = re.findall(r"^## \[(\d+\.\d+\.\d+)\] — (\d{4}-\d\d-\d\d)", (root / "CHANGELOG.md").read_text(), re.M)
+        rows = dict(re.findall(r"^\| (\d+\.\d+\.\d+) \| (\d{4}-\d\d-\d\d) \|", (root / "ROADMAP.md").read_text(), re.M))
+        self.assertGreaterEqual(len(released), 9)
+        self.assertEqual(rows, dict(released))
+        self.assertFalse((root / "docs/ROADMAP.md").exists())
+
     def test_no_file_names_a_removed_skill_path(self):
         gone = re.compile(r"skills/(be-creative|self-reflection|mem-fusion-dev)\b")
         for p in [*self.SKILL.rglob("*"), *(ROOT / "mfl").glob("*.py"), ROOT / "bin/mfl", ROOT / "INSTALL.md",

@@ -172,3 +172,22 @@ On the home store with the embedding server unreachable, a loose phrasing ("you 
 Ollama stays optional there: with it, recall is the same hybrid as at home.
 
 Limits: a note that shares no word with any of the three phrasings is missed, and the rule costs three tool calls where one would do.
+
+## 10. Lesson guards as a hard gate (2026-12-16)
+
+Lesson guards (1.3.3) fire in Claude Code's `PreToolUse` hook, which holds a matching tool call once and gives the rule as the reason. The user asked how to enforce them on Grok Bot and chose a hard gate for Grok Bot only: no change to `mfl mcp`, the standing rule, or Claude Code and Claude Desktop.
+
+**Why the Claude Code routes do not carry over.** There is no `PreToolUse` hook on Grok Bot (§2). Wrapping the shell does not work either: the bot's Shell tool runs a non-interactive `bash -c`, which does not load `BASH_ENV`, and a wrapper on `PATH` would not catch the tools that are not shell commands. And `mfl mcp` is asked for rules only when the model calls it, so it cannot stand in front of an action.
+
+**What does.** Grok Bot's Auto-review, the built-in safety check that runs before Shell commands, MCP and connector calls, desktop actions and routine writes, and takes `ask_first` rules. Each guarded lesson the user wants hard-gated is mirrored as one `ask_first` rule whose text starts with `mem-fusion L-00NN:`. The list of guarded lessons comes from `$MFL_DATA_DIR/guards.json`, which `mfl index` writes from the ledger. The steps are in [INSTALL.md, G4a](../../INSTALL.md#grok-bot).
+
+**Tradeoffs against the Claude Code hook:**
+
+| | Claude Code `PreToolUse` | Grok Bot Auto-review `ask_first` |
+|---|---|---|
+| How often it stops the call | Once per lesson per session; the retry goes through | Every time, with an approval card |
+| Matching | The guard's regular expression, ignoring case | A plain-language reading of the action |
+| Coverage | The tools in the hook's matcher | Shell, MCP and connector calls, desktop actions, routine writes; not direct file-edit tools |
+| Setup and cleanup | Automatic from the ledger | By hand, one confirmation card per rule, and again when a lesson is retired or its guard changes |
+
+It is a hard gate in that the action waits for the user, but it is kept in step with the ledger only as far as someone does it. Nothing has been tried on a live Auto-review rule yet.

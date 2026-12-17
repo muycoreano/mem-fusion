@@ -325,6 +325,30 @@ Claude Code runs mem-fusion from lifecycle hooks, so recall and capture happen w
 | `UserPromptSubmit` searches the prompt and injects matches | The bot calls `memory_recall` before anything that depends on their history: once with the user's words, twice reworded |
 | `Stop` and capture detect a correction and queue it | The bot calls `memory_record` in the same turn (or `memory_flag` if it can't finish), plus the optional nightly routine in G5 as a backstop |
 | `PreToolUse` and `SessionEnd` (concurrent-session guard) | Not replaced (see Limits) |
+| `PreToolUse` lesson guards (1.3.3) | Not by the server. Optionally, a hard gate through Grok Bot's Auto-review (G4a) |
+
+### G4a. Optional: lesson guards as a hard gate through Auto-review
+
+Since 1.3.3 a lesson can carry a `guard` line, such as `- **guard:** Bash ~ git push .*--force`. In Claude Code the `PreToolUse` hook holds a matching tool call once and shows the rule. Grok Bot has no `PreToolUse` hook, and its Shell tool cannot be wrapped (a `BASH_ENV` script or a command wrapper is not loaded by the non-interactive shell the bot runs commands in), so a guard does nothing there by itself. What Grok Bot does have is Auto-review, its built-in safety check, which runs before Shell commands, MCP and connector calls, desktop actions and routine writes, and can be given `ask_first` rules. A guarded lesson can be mirrored as one of those rules, so the action stops for the user's approval.
+
+**Source of truth.** `$MFL_DATA_DIR/guards.json` (on a Grok Bot computer, `/workspace/mem-fusion-store/data/guards.json`), which `mfl index` rewrites from the ledger. It holds one entry, `{"id", "tools", "pattern", "rule"}`, for each live lesson that has a guard. `cat` it, or run `mfl index` first if a guard was just added or changed. The tools are Claude Code's names: `Bash` means Grok Bot's Shell tool, and `server__tool` means a call to that connector's tool. A guard on file tools only (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) has no Auto-review equivalent unless the change is made through Shell.
+
+**Setup.** For each guarded lesson the user wants hard-gated, the bot proposes one `ask_first` Auto-review rule. Its text starts with `mem-fusion ` and the lesson id, and describes in plain words the action the guard is about, for example:
+
+```
+mem-fusion L-0007: Ask first before running git push --force in Shell
+```
+
+Each rule is added only when the user accepts its confirmation card; nothing is synced on its own, and the user decides which guards are worth a card. Guards are not put in the standing rule or in `memory_rules`: this step is the whole of guard support on Grok Bot.
+
+**Keeping it in step.** When a lesson is retired or superseded, or its guard changes or is removed, the matching `mem-fusion L-00NN:` rule is removed or updated, either in the Auto-review settings or by asking the bot to propose the change. A retired or superseded lesson drops out of `guards.json` on the next `mfl index`, so comparing `guards.json` with the `mem-fusion L-00NN:` rules shows what is stale. The optional nightly routine in G5 can do that comparison and report it.
+
+**How this differs from the Claude Code hook:**
+
+- It asks every time, with an approval card, instead of holding the call once per lesson per session.
+- It matches by a plain-language reading of the action, not by the guard's regular expression, so it can catch a reworded command and can also miss or over-match.
+- It covers Shell commands, MCP and connector calls, desktop actions and routine writes. It does not cover Grok Bot's direct file-edit tools, so an `Edit|Write` guard has no equivalent there unless the edit goes through Shell.
+- It is set up and cleaned up by hand, one confirmation card per rule.
 
 ### G5. Optional nightly routine
 
@@ -389,7 +413,7 @@ Follow "How to upgrade (for an AI agent)" in `/workspace/mem-fusion/CHANGELOG.md
 
 ### G9. Uninstall
 
-Remove the `mem-fusion` server from the bot's connector settings, delete the standing behavior rule from each bot's standing instructions, and delete the nightly routine if you made one. Then:
+Remove the `mem-fusion` server from the bot's connector settings, delete the standing behavior rule from each bot's standing instructions, delete the nightly routine if you made one, and remove any Auto-review rules that start with `mem-fusion L-` (G4a). Then:
 
 ```bash
 rm -rf /workspace/mem-fusion
@@ -407,6 +431,7 @@ rm -rf /workspace/mem-fusion-store
 - Every bot on the account runs the same server, so they share one `MFL_ROLE`: the log and the `origin` stamps cannot tell one bot from another.
 - Corrections are not detected from the bot's transcripts: a correction the bot neither records nor flags is lost. `mfl backfill` and the capture detector read only Claude Code's transcripts.
 - Workstream claims are not offered as tools, and the concurrent-session guard is hook-based.
+- Lesson guards do not fire through the server or the standing rule. A guarded lesson can be hard-gated only by mirroring it as an Auto-review `ask_first` rule (G4a), which is optional, set up per lesson by hand, asks every time, matches plain language rather than the guard's expression, and does not cover direct file-edit tools.
 - Recall is by words unless Ollama runs there. The standing rule's reworded searches cover most paraphrases; a note that shares no word with any of the three is missed.
 - `memory_record` only creates; it cannot edit, retire or delete. Do that by editing files in the store and running `mfl index`.
 - Records written before #34 keep their old `desktop` origin.

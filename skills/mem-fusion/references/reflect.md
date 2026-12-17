@@ -24,6 +24,7 @@ Part of the mem-fusion skill. It is optional and needs the hooks installed. Use 
 - `tool_errors`, and `tool_errors_refused`: the share that were permission refusals, each a lost turn in an unattended run that a better-worded job prompt avoids;
 - `audit_errors`, `audit_warnings`, `lessons_recurring` across the store;
 - `memories_appended`: memory files with a dated section or bullet newer than their own `as_of`, or whose last line is a dated bullet (an append that also moved `as_of` to the same day). Sessions tend to add "- <date>: ..." notes at the bottom while the summary at the top still states the old fact, and the next session acts on the summary. Each one is named in the findings; fix it by rewriting the lines the note overrules and moving `as_of`, not by deleting the note.
+- `memories_changed`, and `changed` under each memory folder: the memory files written in the window. A session that changes a fact usually updates the file it is working in and leaves the old value standing in others (a renamed file, a retired process, a rule that removed a state). For each fact those files changed, grep the whole store, the ledger and the instructions for the old value and rewrite every line that still states it.
 
 A good criterion names one of these with a target ("replies_over_150_words ≤ 2"), or a check a reader of the transcripts can settle ("no correction about X"). Pick the narrowest metric the change can move: a fix to job prompts is judged by `tool_errors_refused`, not by all tool errors, which include network faults no rule prevents.
 

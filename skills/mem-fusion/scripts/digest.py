@@ -6,8 +6,10 @@ sessions plus the state of the whole memory store.
 Prints JSON:
 - metrics: fixed numbers, comparable day to day (prompts typed by the user, corrections, long replies, tool
   errors, memory audit errors and warnings, recurring lessons, and `memories_appended`: memory files
-  with a dated section newer than their own as_of, where a stale summary may overrule a later note);
-- memory_store: every memory folder with its audit summary and findings, and the
+  with a dated section newer than their own as_of, where a stale summary may overrule a later note;
+  `memories_changed`: memory files written in the window);
+- memory_store: every memory folder with its audit summary, its findings and `changed` (the files
+  written in the window: grep the store for the old value of each fact they changed), and the
   paths of the lessons ledger, CLAUDE.md and the installed skills;
 - sessions: per session, the prompts (typed by the user or sent by a scheduled
   job) with the time each was sent (`at`, UTC), Claude's final reply to each,
@@ -178,7 +180,7 @@ store = {"ledger": str(Path.home() / ".claude/mem-fusion/lessons.md"),
          "claude_md": str(Path.home() / ".claude/CLAUDE.md"),
          "skills": sorted(str(p.parent) for p in (Path.home() / ".claude/skills").glob("*/SKILL.md")),
          "memory_dirs": []}
-m.update(memory_files=0, audit_errors=0, audit_warnings=0, lessons_recurring=0, memories_appended=0)
+m.update(memory_files=0, audit_errors=0, audit_warnings=0, lessons_recurring=0, memories_appended=0, memories_changed=0)
 _ASOF = re.compile(r"^\s*as_of:\s*(\d{4}-\d{2}-\d{2})", re.M)
 _SECTION_DATE = re.compile(r"^(?:#+ |- |\*\*)\D{0,80}?(\d{4}-\d{2}-\d{2})")
 def appended_after(p):
@@ -203,6 +205,11 @@ for d in sorted(root.glob("*/memory")):
         continue
     appended = [(p.name, x) for p in files if (x := appended_after(p))]
     m["memories_appended"] += len(appended)
+    # Files written in the window: a fact changed in one of them may still be stated the
+    # old way in another, so these are where the review starts its search for stale copies.
+    cutoff = time.time() - HOURS * 3600
+    changed = sorted(p.name for p in files if p.stat().st_mtime > cutoff)
+    m["memories_changed"] += len(changed)
     out = subprocess.run([sys.executable, "-I", str(AUDIT), "--memory-dir", str(d)],
                          capture_output=True, text=True).stdout
     summ = next((l for l in out.splitlines() if l.startswith("Summary:")), "")
@@ -222,7 +229,7 @@ for d in sorted(root.glob("*/memory")):
     m["audit_warnings"] += int(kv.get("warnings", 0)) - ledger_dupes["WARN"]
     m["lessons_recurring"] = int(kv.get("recurring", 0))
     first = not store["memory_dirs"]
-    store["memory_dirs"].append({"dir": str(d), "files": len(files), "audit": summ,
+    store["memory_dirs"].append({"dir": str(d), "files": len(files), "changed": changed, "audit": summ,
                                  "findings": [l.strip() for l in out.splitlines() if l.startswith("  ")
                                               and (first or not l.strip().startswith("lessons.md"))][:40]
                                  + [f"{n}: a section dated {x} is newer than the file's as_of; fold it into the "

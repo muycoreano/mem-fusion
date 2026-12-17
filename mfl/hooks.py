@@ -227,7 +227,7 @@ def _session_start(con, sid=None, desktop=False) -> dict:
         res = locked_index(deadline=t0 + config.HOOK_INDEX_BUDGET["SessionStart"], state=state)
         if res is None or res["missing_vectors"]:
             spawn_reindex()   # busy, or a large backlog: finish embedding in the background
-    total = con.execute("SELECT COUNT(*) c FROM items").fetchone()["c"]
+    total = con.execute("SELECT COUNT(*) c FROM items WHERE section=1").fetchone()["c"]   # lessons and files
     n_rules = con.execute("SELECT COUNT(*) c FROM items WHERE kind='lesson' AND live=1").fetchone()["c"]
     # Most recently confirmed rules first, under a hard character cap. The rest are
     # still recalled per prompt when they match, so the ledger can grow without limit.
@@ -330,12 +330,19 @@ def recall_lines(hits, query: str = "") -> list[str]:
     escaped: an item is data, and must not be able to close its tag or open another."""
     lines, used = [], 0
     for h in hits:
-        body = _shown(h.body, query)
+        body = h.body
+        if h.heading and body.startswith(h.heading + "\n"):
+            body = body[len(h.heading) + 1:]     # the heading is in the tag
+        body = _shown(body, query)
+        if h.section > 1 and h.head:
+            body = f"{h.head} … {body}"
+        part = (f' section="{h.section}/{h.sections}"' + (f' heading="{_esc(h.heading)}"' if h.heading else "")
+                if h.sections > 1 else "")
         if h.kind == "lesson":
             tag = (f'<lesson id="{h.key.split(":", 1)[1]}" domain="{_esc(h.type)}" as_of="{h.as_of}" '
                    f'src="{_esc(_home(h.source_path))}">{_esc(h.title)}: {_esc(body)}</lesson>')
         else:
-            tag = (f'<memory name="{_esc(h.key.split(":", 1)[1])}" type="{_esc(h.type)}" as_of="{h.as_of}" '
+            tag = (f'<memory name="{_esc(h.stem or h.key.split(":", 1)[1])}"{part} type="{_esc(h.type)}" as_of="{h.as_of}" '
                    f'src="{_esc(_home(h.source_path))}">{_esc(body)}</memory>')
         if used + len(tag) > config.MAX_INJECT_CHARS:
             break
@@ -377,15 +384,15 @@ def prompt_submit(evt: dict) -> dict:
     if len(capture.clean_user_text(prompt)) >= 12:
         with closing(db.connect()) as con:   # indexing happens at Stop and SessionStart, never here
             total = db.get_meta(con, "total", "?")
-            hits, info = search.search(prompt, con=con)
-        seen = set(st.get("seen", []))
+            hits, info = search.search(prompt, con=con, per_file=False)
+        seen = set(st.get("seen", []))     # per section: another part of a file already shown is new
         already = sum(1 for h in hits if h.key in seen)
-        hits = [h for h in hits if h.key not in seen][: config.MAX_INJECT]
+        hits = search.cap_per_file([h for h in hits if h.key not in seen])[: config.MAX_INJECT]
         lines = recall_lines(hits, prompt)
         n_inj = len(lines)
         seen.update(h.key for h in hits[:n_inj])
-        wslugs = [h.key.split(":", 1)[1] for h in hits[:n_inj]
-                  if h.kind == "memory" and h.type == "project" and work._marked_open(h.source_path)]
+        wslugs = list(dict.fromkeys(h.stem for h in hits[:n_inj]
+                                    if h.kind == "memory" and h.type == "project" and work._marked_open(h.source_path)))
         if wslugs:
             board = _board(sid, wslugs)
             if board:
@@ -476,9 +483,10 @@ def stop(evt: dict) -> dict:
     elif res and res["missing_vectors"]:
         spawn_reindex()
     elif res and (res["changed"] or res["removed"]):
-        keys = ", ".join(k.split(":", 1)[1] for k in res.get("changed_keys", [])[:4])
-        more = len(res.get("changed_keys", [])) - 4
-        notes.append(f"stored {res['changed']} update(s): {keys}" + (f" +{more}" if more > 0 else "")
+        files = list(dict.fromkeys(sources.file_key(k) for k in res.get("changed_keys", [])))   # not one per section
+        keys = ", ".join(k.split(":", 1)[1] for k in files[:4])
+        more = len(files) - 4
+        notes.append(f"stored {len(files)} update(s): {keys}" + (f" +{more}" if more > 0 else "")
                      + (f" · removed {res['removed']}" if res["removed"] else "")
                      + f" · index {res['total']}")
     else:

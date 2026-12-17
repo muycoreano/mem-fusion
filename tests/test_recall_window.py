@@ -135,7 +135,9 @@ class TestThroughTheServerAndTheHook(Mcp):
         self.assertIn('<memory name="shelf-list"', answer)
         self.assertIn("7. The gasket is item number 7.", answer)
         self.assertIn("eight numbered items. … ", answer)
-        self.assertNotIn("2. The bellows", answer)
+        first = answer.split("<memory ", 2)[1]              # the file is indexed by section: the one with item 7 leads
+        self.assertIn("7. The gasket is item number 7.", first)
+        self.assertNotIn("2. The bellows", first)
 
 
 if __name__ == "__main__":

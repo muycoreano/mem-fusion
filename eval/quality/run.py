@@ -361,12 +361,13 @@ def _index_faults(store, notes, when) -> int:
     files = {p.stem for p in store.memory.glob("*.md")}
     with closing(db.connect()) as con:
         keys = [r[0] for r in con.execute("SELECT key FROM items WHERE kind='memory'")]
+        stems = {r[0] for r in con.execute("SELECT stem FROM items WHERE kind='memory'")}   # a long file is several rows
         live = con.execute("SELECT COUNT(*) FROM items WHERE live=1").fetchone()[0]
         vec = con.execute("SELECT COUNT(*) FROM vec_items").fetchone()[0]
         fts = con.execute("SELECT COUNT(*) FROM fts_items").fetchone()[0]
         stale = con.execute("SELECT COUNT(*) FROM items i JOIN files f ON f.path=i.source_path "
                             "WHERE i.kind='memory' AND i.body LIKE '%edit-marker-old%'").fetchone()[0]
-    faults = len(files ^ {k.split(":", 1)[1] for k in keys}) + (len(keys) - len(set(keys))) \
+    faults = len(files ^ stems) + (len(keys) - len(set(keys))) \
         + abs(live - vec) + abs(live - fts) + stale
     if faults:
         notes.append(f"index inconsistent {when}: files={len(files)} memory rows={len(keys)} live={live} "

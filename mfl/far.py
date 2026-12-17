@@ -54,11 +54,11 @@ def far(problem: str, *, con, k: int | None = None, seed: int | None = None,
         for i in range(0, len(draw), 900):
             chunk = draw[i:i + 900]
             ok = {r[0] for r in con.execute(
-                f"SELECT rid FROM items WHERE rid IN ({','.join('?' * len(chunk))}) AND live=1 "
+                f"SELECT rid FROM items WHERE rid IN ({','.join('?' * len(chunk))}) AND live=1 AND section=1 "
                 f"AND length(body) >= ?{ex_sql}", (*chunk, config.FAR_MIN_BODY, *exclude))}
             ids += [j for j in chunk if j in ok]
     if len(ids) < want:
-        ids = [r[0] for r in con.execute(f"SELECT rid FROM items WHERE live=1 AND length(body) >= ?{ex_sql} "
+        ids = [r[0] for r in con.execute(f"SELECT rid FROM items WHERE live=1 AND section=1 AND length(body) >= ?{ex_sql} "
                                          "ORDER BY rid", (config.FAR_MIN_BODY, *exclude))]
     # Then filter the sample, not the store.
     ids = rng.sample(ids, min(len(ids), want))

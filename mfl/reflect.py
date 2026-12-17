@@ -10,6 +10,7 @@ the standard library, config and work, and reads the index with plain sqlite3.
 import json
 import logging
 import os
+import re
 import shlex
 import sqlite3
 import subprocess
@@ -22,6 +23,7 @@ from pathlib import Path
 from . import config, work
 
 log = logging.getLogger("mfl.reflect")
+SECTION_KEY = re.compile(r"#\d+$")   # as sources.file_key; not imported, to keep this hook's start light
 MFL_BIN = Path(__file__).resolve().parent.parent / "bin/mfl"
 LOCK_STALE_SECONDS = 2 * 3600   # a run takes minutes; a lock this old belongs to nothing
 
@@ -78,13 +80,13 @@ def changed(baseline: dict, live: dict) -> list[str]:
     """Keys of live memories and lessons that are new or changed since the baseline, each once.
     Workstream memories change on every claim and are not learning; only items that differ are
     looked at, so a quiet store opens no file."""
-    out = []
+    out = set()
     for key, (digest, path) in live.items():
         if baseline.get(key) == digest:
             continue
         if key.startswith("memory:") and work.is_workstream(path):
             continue
-        out.append(key)
+        out.add(SECTION_KEY.sub("", key))   # a long memory is several rows: the file counts once
     return sorted(out)
 
 

@@ -56,9 +56,17 @@ Rules that hold in every upgrade:
 
 ## [Unreleased]
 
+### Added
+- **Grok Bot: lesson guards as an optional hard gate through Auto-review.** Grok Bot has no PreToolUse hook, so a lesson's `guard` line does nothing there by itself. The Grok Bot section of `INSTALL.md` gains G4a: a guarded lesson listed in `guards.json` can be mirrored as an Auto-review `ask_first` rule whose text starts with `mem-fusion L-00NN:`, so the action it is about waits for the user's approval. Documentation only; no code changed. The differences from the hook are listed there: it asks every time, matches plain language rather than the expression, does not cover direct file-edit tools, and is set up and cleaned up by hand.
+
 ### Upgrade to the unreleased state
 
-Nothing beyond the pull.
+| Surface | Steps |
+|---|---|
+| Claude Code, Claude Desktop | Nothing beyond the pull |
+| Grok Bot | Nothing beyond the pull. `User:`, optional: for each guarded lesson you want hard-gated, accept the `ask_first` Auto-review rule the bot proposes as in `INSTALL.md` G4a |
+
+Check: `INSTALL.md` has a section "G4a. Optional: lesson guards as a hard gate through Auto-review". The test suite reports 238 tests, all passing.
 
 ---
 

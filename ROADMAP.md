@@ -23,7 +23,7 @@ Last updated: 2026-12-16, at release 1.3.3.
 
 ## On main, not yet released
 
-Nothing.
+- Grok Bot: lesson guards as an optional hard gate through Auto-review `ask_first` rules (`INSTALL.md` G4a). Documentation only.
 
 ## Planned, in order
 

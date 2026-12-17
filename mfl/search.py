@@ -32,6 +32,23 @@ class Hit:
     sim: float | None
     keyword: bool
     score: float
+    stem: str = ""       # the file's stem or the lesson's id
+    section: int = 1     # which section of a long memory file this is
+    sections: int = 1
+    heading: str = ""
+    head: str = ""       # the file's first line
+
+
+def cap_per_file(hits: list, limit: int | None = None) -> list:
+    """At most `limit` sections of one file, best-ranked first; the order is kept."""
+    limit = config.MAX_SECTIONS_PER_FILE if limit is None else limit
+    out, taken = [], {}
+    for h in hits:
+        file = (h.kind, h.stem or h.key)
+        if taken.get(file, 0) < limit:
+            taken[file] = taken.get(file, 0) + 1
+            out.append(h)
+    return out
 
 
 WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-]{2,}")
@@ -61,11 +78,13 @@ def _age_factor(mtype: str, as_of: str, today: date) -> float:
 
 
 def search(query: str, *, con=None, k: int = 20, timeout: float | None = None,
-           gate: bool = True, today: date | None = None) -> tuple[list[Hit], dict]:
+           gate: bool = True, today: date | None = None, per_file: bool = True) -> tuple[list[Hit], dict]:
+    """`per_file=False` returns every matching section; the caller then applies cap_per_file itself
+    (the prompt hook does, after leaving out what the session was already shown)."""
     if con is None:
         from contextlib import closing
         with closing(db.connect()) as c:
-            return search(query, con=c, k=k, timeout=timeout, gate=gate, today=today)
+            return search(query, con=c, k=k, timeout=timeout, gate=gate, today=today, per_file=per_file)
     today = today or date.today()
     info = {"vector": False}
 
@@ -128,7 +147,8 @@ def search(query: str, *, con=None, k: int = 20, timeout: float | None = None,
             rrf *= config.LESSON_BOOST   # mistakes outrank background facts at equal relevance
         rrf *= _age_factor(it["type"], it["as_of"], today)
         hits.append(Hit(it["key"], it["kind"], it["title"], it["body"], it["type"], it["as_of"],
-                        it["source_path"], sim, kw, rrf))
+                        it["source_path"], sim, kw, rrf, it["stem"], it["section"], it["sections"],
+                        it["heading"], it["head"]))
     if gate and info["vector"] and hits:
         # Relative gate: on a store with many short texts on neighbouring topics, weak matches clear
         # the absolute thresholds and fill the slots a strong match leaves. Every hit here has a
@@ -136,4 +156,4 @@ def search(query: str, *, con=None, k: int = 20, timeout: float | None = None,
         best = max(h.sim for h in hits)
         hits = [h for h in hits if h.sim >= best - config.VEC_REL_MARGIN]
     hits.sort(key=lambda h: h.score, reverse=True)
-    return hits, info
+    return (cap_per_file(hits) if per_file else hits), info

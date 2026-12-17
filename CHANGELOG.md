@@ -54,6 +54,29 @@ Rules that hold in every upgrade:
 
 ---
 
+## [1.3.6] — 2026-12-17
+
+Recall shows the part of a long memory or lesson that matched, not always its start. 252 tests.
+
+### Fixed
+- **A match far down a long item was ranked first and then left out.** Recall cut every item longer than 700 characters to its first 700. It now shows the stretch that holds the most of the query's words, behind the item's own first line (up to 120 characters), in both the prompt hook and the `memory_recall` tool. An item of 700 characters or fewer, an item whose matches are already in its first 700, and an item matched by meaning only (none of the query's words in it) are shown as before. One pass over the text: 0.6 ms for 17,000 characters. Tried on a real store: for a query whose words sat past the cut of a 2,200-character memory, the shown part went from two of the query's words to four. Not yet tried in a live Claude Desktop or Grok Bot session. (#45, part of #44)
+
+### Changed
+- Three long items no longer always fit in one recall: each may now be up to about 830 characters and the block limit stays at 1,800.
+
+### Upgrade to 1.3.6
+
+From 1.3.5.
+
+| Surface | Steps |
+|---|---|
+| Claude Code | Nothing beyond the pull; hooks run the new code on the next prompt |
+| Claude Desktop, Grok Bot | Pull, then restart the `mem-fusion` server (restart Claude Desktop, or reconnect the connector on Grok Bot) so `memory_recall` runs the new code |
+
+Check: `mfl/__init__.py` holds 1.3.6. The test suite reports 252 tests, all passing.
+
+---
+
 ## [1.3.5] — 2026-12-17
 
 A design note only: how a group's shared memory keeps its index from growing with the group. 239 tests.

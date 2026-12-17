@@ -2,12 +2,13 @@
 
 What has shipped and what is planned. Every merge to `main` is a release with its own number, so nothing waits on `main` without one. This file is corrected at every release: the release gets a row with its date, its item leaves the plan, and anything the build showed to be wrong is fixed here. `CHANGELOG.md` has the detail of each release and the steps to upgrade to it.
 
-Last updated: 2026-12-17, at release 1.3.5.
+Last updated: 2026-12-17, at release 1.3.6.
 
 ## Releases
 
 | Version | Released | What it was |
 |---|---|---|
+| 1.3.6 | 2026-12-17 | Recall shows the part of a long memory or lesson that matched the query, behind its first line |
 | 1.3.5 | 2026-12-17 | Design note: groups and index growth (`docs/design/replicated-memory.md` §15). Nothing built |
 | 1.3.4 | 2026-12-17 | Grok Bot: a lesson guard can be mirrored as an Auto-review `ask_first` rule (`INSTALL.md` G4a); documentation only. Every merge to `main` is now a release |
 | 1.3.3 | 2026-12-16 | Lesson guards: a lesson's `guard` line holds a matching tool call once, with the rule as the reason. The first piece of "enforce at the point of use" |
@@ -27,6 +28,7 @@ Last updated: 2026-12-17, at release 1.3.5.
 
 | Planned as | Work | State |
 |---|---|---|
+| next | Index memories by section: one index row per section of a memory file, so recall returns the part that matched and long files are embedded whole (#44; [replicated-memory.md](docs/design/replicated-memory.md) §15) | Briefed 2026-12-17; the display cut shipped first as 1.3.6 |
 | 1.4 | Enforce at the point of use, the rest: recurrence detection, subagent coverage, plugin packaging (§6) | Lesson guards shipped early as 1.3.3; the rest is not started |
 | alongside 1.4 | Prove it: an outcome dashboard and published Corrected-Once results (§6) | Benchmark shipped in 1.2.0; the rest is not started |
 | 1.5 | Trust the store: freshness, validate before use, contradiction flags, privacy scan for memories (§6) | Not started |

@@ -47,6 +47,8 @@ LESSON_BOOST   = 1.01    # a tie-breaker, worth about half a rank: a lesson goes
 AGE_FLOOR      = 0.96    # the most that age can cost an item, however old: about two and a half ranks
 MAX_INJECT     = 3
 MAX_INJECT_CHARS = 1800
+RECALL_ITEM_CHARS = 700  # the most of one item's text a recall shows; a longer one is cut to the part that matched
+RECALL_HEAD_CHARS = 120  # of a longer item's first line, kept in front of a part that is not its start
 SESSION_START_MAX_CHARS = 6000  # hard cap on rules injected at session start; the rest are recalled per prompt
 HOOK_INDEX_BUDGET = {"SessionStart": 9.0, "Stop": 6.0}   # seconds from hook start (timeouts 15 s / 10 s); the rest runs in background
 

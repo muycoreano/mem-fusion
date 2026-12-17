@@ -34,9 +34,17 @@ class Hit:
     score: float
 
 
+WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-]{2,}")
+
+
+def terms(text: str) -> list[str]:
+    """The words a query is searched by: lower case, stop words dropped, each once, at most 24."""
+    toks = [t for t in WORD.findall(text.lower()) if t not in STOP]
+    return list(dict.fromkeys(toks))[:24]
+
+
 def _fts_query(text: str) -> str | None:
-    toks = [t for t in re.findall(r"[A-Za-z0-9][A-Za-z0-9\-]{2,}", text.lower()) if t not in STOP]
-    toks = list(dict.fromkeys(toks))[:24]
+    toks = terms(text)
     return " OR ".join(f'"{t}"' for t in toks) if toks else None
 
 

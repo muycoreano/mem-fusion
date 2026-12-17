@@ -273,12 +273,64 @@ def _session_start(con, sid=None, desktop=False) -> dict:
 
 
 # ── UserPromptSubmit ──────────────────────────────────────────────────────
-def recall_lines(hits) -> list[str]:
-    """Hits as the tags a prompt is given, in order, until the character cap. Bodies are escaped:
-    an item is data, and must not be able to close its tag or open another."""
+def _shown(body: str, query: str) -> str:
+    """The part of an item's text a recall shows. A long item is cut to the stretch that holds the
+    most of the query's words, behind its own first line, so that a match far down a long memory is
+    not ranked first and then left out. One pass over the text, whatever its length."""
+    size = config.RECALL_ITEM_CHARS
+    if len(body) <= size:
+        return body
+    head = body[:size] + " …"
+    wanted = set(search.terms(query))
+    found = [(m.start(), m.end(), m.group().lower()) for m in search.WORD.finditer(body)
+             if m.group().lower() in wanted] if wanted else []
+    if not found:
+        return head   # no query, or a match by meaning only: nothing says where to look
+    # The earliest run of matches that fits in one piece and has the most distinct words.
+    best, a, b, inside, j = 0, 0, 0, {}, 0
+    for i, (start, _, word) in enumerate(found):
+        while j < len(found) and found[j][1] - start <= size:
+            inside[found[j][2]] = inside.get(found[j][2], 0) + 1
+            j += 1
+        if len(inside) > best:
+            best, a, b = len(inside), i, j
+        inside[word] -= 1
+        if not inside[word]:
+            del inside[word]
+    if found[b - 1][1] <= size:
+        return head                              # the start already holds it
+    # Narrow the run to the matches it needs: a common word far ahead of a rare one would
+    # otherwise push the rare one, the reason for the cut, to the very edge of the piece.
+    count = {}
+    for _, _, word in found[a:b]:
+        count[word] = count.get(word, 0) + 1
+    while count[found[a][2]] > 1:
+        count[found[a][2]] -= 1
+        a += 1
+    while count[found[b - 1][2]] > 1:
+        count[found[b - 1][2]] -= 1
+        b -= 1
+    first, last = found[a][0], found[b - 1][1]
+    low = max(last - size, 0)                    # the piece may start anywhere from here to `first`
+    at = body.rfind("\n", 0, first) + 1          # open on the matched line when it fits,
+    if at < low:                                 # else on a word, not inside one
+        gap = next((k for k in range(low, first) if body[k].isspace()), None)
+        at = first if gap is None else gap + 1
+    if at + size > len(body):                    # room left over at the end: show earlier lines too
+        back = body.find("\n", max(len(body) - size, 0) - 1, at) + 1
+        at = back or at
+    if at == 0:
+        return head
+    opening = body[:at].split("\n", 1)[0][:config.RECALL_HEAD_CHARS].rstrip()
+    return f"{opening} … {body[at:at + size].rstrip()}" + (" …" if at + size < len(body) else "")
+
+
+def recall_lines(hits, query: str = "") -> list[str]:
+    """Hits as the tags a prompt is given, in order, until the character cap. Bodies are cut, then
+    escaped: an item is data, and must not be able to close its tag or open another."""
     lines, used = [], 0
     for h in hits:
-        body = h.body if len(h.body) <= 700 else h.body[:700] + " …"
+        body = _shown(h.body, query)
         if h.kind == "lesson":
             tag = (f'<lesson id="{h.key.split(":", 1)[1]}" domain="{_esc(h.type)}" as_of="{h.as_of}" '
                    f'src="{_esc(_home(h.source_path))}">{_esc(h.title)}: {_esc(body)}</lesson>')
@@ -329,7 +381,7 @@ def prompt_submit(evt: dict) -> dict:
         seen = set(st.get("seen", []))
         already = sum(1 for h in hits if h.key in seen)
         hits = [h for h in hits if h.key not in seen][: config.MAX_INJECT]
-        lines = recall_lines(hits)
+        lines = recall_lines(hits, prompt)
         n_inj = len(lines)
         seen.update(h.key for h in hits[:n_inj])
         wslugs = [h.key.split(":", 1)[1] for h in hits[:n_inj]

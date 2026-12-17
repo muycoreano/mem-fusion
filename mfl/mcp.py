@@ -123,7 +123,7 @@ def memory_recall(args: dict) -> str:
     t0 = time.perf_counter()
     with closing(db.connect()) as con:
         hits, info = search.search(query, con=con)
-    lines = hooks.recall_lines(hits[: config.MAX_INJECT])
+    lines = hooks.recall_lines(hits[: config.MAX_INJECT], query)
     log.info("recall vec=%s hits=%s returned=%s ms=%.0f", info["vector"], len(hits), len(lines),
              (time.perf_counter() - t0) * 1000)
     if not lines:

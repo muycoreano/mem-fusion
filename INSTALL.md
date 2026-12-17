@@ -329,9 +329,9 @@ Claude Code runs mem-fusion from lifecycle hooks, so recall and capture happen w
 
 ### G4a. Optional: lesson guards as a hard gate through Auto-review
 
-Since 1.3.3 a lesson can carry a `guard` line, such as `- **guard:** Bash ~ git push .*--force`. In Claude Code the `PreToolUse` hook holds a matching tool call once and shows the rule. Grok Bot has no `PreToolUse` hook, and its Shell tool cannot be wrapped (a `BASH_ENV` script or a command wrapper is not loaded by the non-interactive shell the bot runs commands in), so a guard does nothing there by itself. What Grok Bot does have is Auto-review, its built-in safety check, which runs before Shell commands, MCP and connector calls, desktop actions and routine writes, and can be given `ask_first` rules. A guarded lesson can be mirrored as one of those rules, so the action stops for the user's approval.
+Since 1.3.3 a lesson can carry a `guard` line, such as `- **guard:** Bash ~ git push .*--force`. In Claude Code the `PreToolUse` hook holds a matching tool call once and shows the rule. Grok Bot has no `PreToolUse` hook, so a guard does nothing there by itself. A shell wrapper would not stand in for the hook: it would cover Shell only, not connector calls or desktop actions, and it would be a second matcher to keep in step with the hook. What Grok Bot does have is Auto-review, its built-in safety check, which runs before Shell commands, MCP and connector calls, desktop actions and routine writes, and can be given `ask_first` rules. A guarded lesson can be mirrored as one of those rules, so the action stops for the user's approval.
 
-**Source of truth.** `$MFL_DATA_DIR/guards.json` (on a Grok Bot computer, `/workspace/mem-fusion-store/data/guards.json`), which `mfl index` rewrites from the ledger. It holds one entry, `{"id", "tools", "pattern", "rule"}`, for each live lesson that has a guard. `cat` it, or run `mfl index` first if a guard was just added or changed. The tools are Claude Code's names: `Bash` means Grok Bot's Shell tool, and `server__tool` means a call to that connector's tool. A guard on file tools only (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) has no Auto-review equivalent unless the change is made through Shell.
+**Source of truth.** `$MFL_DATA_DIR/guards.json` (on a Grok Bot computer, `/workspace/mem-fusion-store/data/guards.json`), which `mfl index` rewrites from the ledger. It holds one entry, `{"id", "tools", "pattern", "rule"}`, for each live lesson that has a guard. `cat` it, or run `mfl index` first if a guard was just added or changed. The tools are Claude Code's names: `Bash` means Grok Bot's Shell tool, and `mcp__<server>__<tool>`, the name Claude Code gives a connector's tool, means a call to that connector's tool. A guard on file tools only (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) has no Auto-review equivalent unless the change is made through Shell.
 
 **Setup.** For each guarded lesson the user wants hard-gated, the bot proposes one `ask_first` Auto-review rule. Its text starts with `mem-fusion ` and the lesson id, and describes in plain words the action the guard is about, for example:
 
@@ -349,6 +349,8 @@ Each rule is added only when the user accepts its confirmation card; nothing is 
 - It matches by a plain-language reading of the action, not by the guard's regular expression, so it can catch a reworded command and can also miss or over-match.
 - It covers Shell commands, MCP and connector calls, desktop actions and routine writes. It does not cover Grok Bot's direct file-edit tools, so an `Edit|Write` guard has no equivalent there unless the edit goes through Shell.
 - It is set up and cleaned up by hand, one confirmation card per rule.
+
+This has not yet been tried on a live Grok Bot account.
 
 ### G5. Optional nightly routine
 

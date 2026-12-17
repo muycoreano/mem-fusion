@@ -268,3 +268,24 @@ All but the last two run in CI with no drive and no second machine.
 3. **Trust between the user's own agents.** Proposed: `leads` for an agent from another vendor, `rules` between the user's own Claude Code machines.
 4. **What is marked on day one.** Proposed: nothing; the user marks items as they come up.
 5. **Who may adopt.** Proposed: the agent runs `mfl adopt` in a session only after the user says yes to that item.
+
+## 15. Groups, and keeping the index from growing with the group (noted 2026-12-17)
+
+Sharing between different people is out of scope for this design (see the top). This section records what a later group design must keep, because parts of it shape the file layout here and would be costly to add afterwards. Nothing in it is built or scheduled.
+
+**Sizing.** Search is a full scan, so its time grows with the number of indexed rows. Ten people at 5,000 indexed sections each is 50,000 rows if every node holds everything. At that size the README's scale table (synthetic corpora, faked embeddings, one Apple-silicon machine, 2026-12-08) gives 78 ms for the prompt hook, 235 ms for SessionStart and 221 ms for Stop with nothing changed. So the first costs to hurt are SessionStart and Stop, which check every file for changes; vector search comes after. Keyword search is an inverted index and is already sublinear; only the vector side and the change check need work.
+
+**In order of payoff:**
+
+| # | Measure | What it changes | When |
+|---|---|---|---|
+| 1 | Index by scope | A node indexes its own items plus only what was shared to it (§3). Private items never replicate, so a node grows with "mine plus the shared subset", not with the sum of every member | In the layout from the start |
+| 2 | Partition the vector table | The vector table is partitioned by a key such as origin node, group or type, and a query scans only the partitions it names: "mine plus this group", never another group | In the layout from the start |
+| 3 | A change log instead of a per-file scan | The log of §2.1 already says what arrived. SessionStart and Stop read new log entries and stop scanning every file, so their cost follows what changed, not the size of the store | In the layout from the start |
+| 4 | Deduplicate on arrival | The same fact learned by ten members becomes one row with ten confirmations (matched by content hash first, then by near-identical embedding). The largest brake on growth in a group, and the count is evidence for the fact | In the layout from the start |
+| 5 | Two-stage vector search | Scan 1-bit vectors (32 times smaller than 768 floats), then re-score the top few hundred against the full vectors. Still linear, about 30 times cheaper per row, so today's 100,000-row timings would hold at a few million rows | Later, behind the same search interface |
+| 6 | Approximate nearest-neighbor index | The only truly sublinear option. Not worth its complexity below about a million rows. What the vector extension offers for this has not been checked | Later, if ever |
+
+**Related, for one user too.** Indexing each memory by section (one row per heading or paragraph, tagged with the file's name and first line) raises the row count several times over and is still the better trade: recall returns the part that matched, each embedding stands for one topic, and nothing falls past the embedding length cap. Recall then needs a cap of one or two sections per file so one long file cannot crowd out the rest.
+
+**Before any threshold is fixed:** measure a realistic group corpus with `eval/scale_bench.py`. The figures above come from generated text on one machine.

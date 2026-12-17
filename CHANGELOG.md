@@ -54,6 +54,25 @@ Rules that hold in every upgrade:
 
 ---
 
+## [1.3.5] — 2026-12-17
+
+A design note only: how a group's shared memory keeps its index from growing with the group. 239 tests.
+
+### Added
+- `docs/design/replicated-memory.md` §15: groups and index growth. Sizing from the scale table, then six measures in order of payoff (index by scope, partition the vector table, a change log instead of a per-file scan, deduplicate on arrival, two-stage vector search, an approximate index), and a note on indexing memories by section. Nothing is built.
+
+### Upgrade to 1.3.5
+
+From 1.3.4.
+
+| Surface | Steps |
+|---|---|
+| Claude Code, Claude Desktop, Grok Bot | Nothing beyond the pull |
+
+Check: `mfl/__init__.py` holds 1.3.5. The test suite reports 239 tests, all passing.
+
+---
+
 ## [1.3.4] — 2026-12-17
 
 Grok Bot: a lesson guard can be mirrored as an Auto-review rule. Documentation only. 239 tests.

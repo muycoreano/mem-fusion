@@ -2,12 +2,13 @@
 
 What has shipped and what is planned. Every merge to `main` is a release with its own number, so nothing waits on `main` without one. This file is corrected at every release: the release gets a row with its date, its item leaves the plan, and anything the build showed to be wrong is fixed here. `CHANGELOG.md` has the detail of each release and the steps to upgrade to it.
 
-Last updated: 2026-12-17, at release 1.3.4.
+Last updated: 2026-12-17, at release 1.3.5.
 
 ## Releases
 
 | Version | Released | What it was |
 |---|---|---|
+| 1.3.5 | 2026-12-17 | Design note: groups and index growth (`docs/design/replicated-memory.md` §15). Nothing built |
 | 1.3.4 | 2026-12-17 | Grok Bot: a lesson guard can be mirrored as an Auto-review `ask_first` rule (`INSTALL.md` G4a); documentation only. Every merge to `main` is now a release |
 | 1.3.3 | 2026-12-16 | Lesson guards: a lesson's `guard` line holds a matching tool call once, with the rule as the reason. The first piece of "enforce at the point of use" |
 | 1.3.2 | 2026-12-16 | Self-reflection starts itself when enough was learned (a count of new or changed memories and lessons), at most once a day, with no scheduled job; `mfl reflect` |

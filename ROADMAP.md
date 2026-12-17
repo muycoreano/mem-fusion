@@ -1,13 +1,14 @@
 # mem-fusion roadmap
 
-What has shipped, what is on `main` waiting for a number, and what is planned. This file is corrected at every release: the release gets a row with its date, its item leaves the plan, and anything the build showed to be wrong is fixed here. `CHANGELOG.md` has the detail of each release and the steps to upgrade to it.
+What has shipped and what is planned. Every merge to `main` is a release with its own number, so nothing waits on `main` without one. This file is corrected at every release: the release gets a row with its date, its item leaves the plan, and anything the build showed to be wrong is fixed here. `CHANGELOG.md` has the detail of each release and the steps to upgrade to it.
 
-Last updated: 2026-12-16, at release 1.3.3.
+Last updated: 2026-12-17, at release 1.3.4.
 
 ## Releases
 
 | Version | Released | What it was |
 |---|---|---|
+| 1.3.4 | 2026-12-17 | Grok Bot: a lesson guard can be mirrored as an Auto-review `ask_first` rule (`INSTALL.md` G4a); documentation only. Every merge to `main` is now a release |
 | 1.3.3 | 2026-12-16 | Lesson guards: a lesson's `guard` line holds a matching tool call once, with the rule as the reason. The first piece of "enforce at the point of use" |
 | 1.3.2 | 2026-12-16 | Self-reflection starts itself when enough was learned (a count of new or changed memories and lessons), at most once a day, with no scheduled job; `mfl reflect` |
 | 1.3.1 | 2026-12-16 | Every skill folded into the one `mem-fusion` skill; the changelog became the upgrade procedure |
@@ -20,10 +21,6 @@ Last updated: 2026-12-16, at release 1.3.3.
 | 1.0.0 | 2026-12-07 | Rewrite on sqlite-vec with markdown files as the source; replaced the 0.x stack |
 
 **Version numbers only go forward.** A release takes the next number after the last one shipped, whatever this roadmap called the work beforehand, and a shipped number is never renamed or reused. The numbers under "Planned" are the intended order, not reservations.
-
-## On main, not yet released
-
-- Grok Bot: lesson guards as an optional hard gate through Auto-review `ask_first` rules (`INSTALL.md` G4a). Documentation only.
 
 ## Planned, in order
 
@@ -38,7 +35,7 @@ Last updated: 2026-12-16, at release 1.3.3.
 
 ## How this file is kept
 
-At every release, in the same commit as the changelog section and the version: add the row to "Releases" with the date, move what shipped out of "On main" and "Planned", correct any description the build proved wrong, and set "Last updated". When work lands on `main` without a release, add it to "On main, not yet released". A test checks that every version in `CHANGELOG.md` has a row here with the same date.
+At every release, in the same commit as the changelog section and the version: add the row to "Releases" with the date, move what shipped out of "Planned", correct any description the build proved wrong, and set "Last updated". Every merge to `main` is a release, however small, so that commit follows each merge at once. A test checks that every version in `CHANGELOG.md` has a row here with the same date.
 
 ---
 

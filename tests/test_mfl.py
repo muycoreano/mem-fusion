@@ -853,6 +853,15 @@ class BundledSkillTests(unittest.TestCase):
         self.assertEqual(rows, dict(released))
         self.assertFalse((root / "docs/ROADMAP.md").exists())
 
+    def test_whatever_is_on_main_has_a_version(self):
+        """Every merge to main is a release: no unreleased section, and the newest section is the version."""
+        import mfl
+        root = Path(__file__).resolve().parent.parent
+        sections = re.findall(r"^## \[([^\]]+)\]", (root / "CHANGELOG.md").read_text(), re.M)
+        self.assertEqual(sections[0], mfl.__version__)
+        self.assertNotIn("Unreleased", sections)
+        self.assertNotIn("not yet released", (root / "ROADMAP.md").read_text())
+
     def test_no_file_names_a_removed_skill_path(self):
         gone = re.compile(r"skills/(be-creative|self-reflection|mem-fusion-dev)\b")
         for p in [*self.SKILL.rglob("*"), *(ROOT / "mfl").glob("*.py"), ROOT / "bin/mfl", ROOT / "INSTALL.md",

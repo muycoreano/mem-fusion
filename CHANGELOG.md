@@ -50,23 +50,30 @@ Rules that hold in every upgrade:
 
 - Never delete or rewrite the lessons ledger or the memory files. They are the user's and the only copy.
 - The index (`index.db`) and the claims file (`coord.db`) are derived. Deleting either is safe and never part of an upgrade unless a step says so.
-- A checkout that follows `main` between releases uses the `[Unreleased]` section the same way, last.
+- There is no unreleased state: every merge to `main` is a release, and its release commit follows the merge at once.
 
 ---
 
-## [Unreleased]
+## [1.3.4] — 2026-12-17
+
+Grok Bot: a lesson guard can be mirrored as an Auto-review rule. Documentation only. 239 tests.
 
 ### Added
-- **Grok Bot: lesson guards as an optional hard gate through Auto-review.** Grok Bot has no PreToolUse hook, so a lesson's `guard` line does nothing there by itself. The Grok Bot section of `INSTALL.md` gains G4a: a guarded lesson listed in `guards.json` can be mirrored as an Auto-review `ask_first` rule whose text starts with `mem-fusion L-00NN:`, so the action it is about waits for the user's approval. Documentation only; no code changed. The differences from the hook are listed there: it asks every time, matches plain language rather than the expression, does not cover direct file-edit tools, and is set up and cleaned up by hand.
+- **Grok Bot: lesson guards as an optional hard gate through Auto-review.** Grok Bot has no PreToolUse hook, so a lesson's `guard` line does nothing there by itself. The Grok Bot section of `INSTALL.md` gains G4a: a guarded lesson listed in `guards.json` can be mirrored as an Auto-review `ask_first` rule whose text starts with `mem-fusion L-00NN:`, so the action it is about waits for the user's approval. No code changed. The differences from the hook are listed there: it asks every time, matches plain language rather than the expression, does not cover direct file-edit tools, and is set up and cleaned up by hand. Not yet tried on a live Grok Bot account. (#43)
 
-### Upgrade to the unreleased state
+### Changed
+- **Every merge to `main` is a release with its own number.** The changelog no longer has an `[Unreleased]` section and the roadmap no longer lists work "on main, not yet released": whatever is on `main` has a version. A test checks that the changelog's newest section is the version in `mfl/__init__.py`.
+
+### Upgrade to 1.3.4
+
+From 1.3.3.
 
 | Surface | Steps |
 |---|---|
 | Claude Code, Claude Desktop | Nothing beyond the pull |
 | Grok Bot | Nothing beyond the pull. `User:`, optional: for each guarded lesson you want hard-gated, accept the `ask_first` Auto-review rule the bot proposes as in `INSTALL.md` G4a |
 
-Check: `INSTALL.md` has a section "G4a. Optional: lesson guards as a hard gate through Auto-review". The test suite reports 238 tests, all passing.
+Check: `mfl/__init__.py` holds 1.3.4, and `INSTALL.md` has a section "G4a. Optional: lesson guards as a hard gate through Auto-review". The test suite reports 239 tests, all passing.
 
 ---
 

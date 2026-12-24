@@ -54,6 +54,30 @@ Rules that hold in every upgrade:
 
 ---
 
+## [1.3.8] — 2026-12-24
+
+A long memory file is indexed by section, so recall returns the part that matched. 276 tests.
+
+### Changed
+- **A memory file longer than 700 characters is one index row per section**, each with its own embedding and keyword entry. Before, the file was one row: one embedding stood for all of it, only its first 6,000 characters were embedded, and recall could show one stretch of it. Sections are cut at Markdown headings, then at blank lines, then at line breaks, then at sentence ends; a code block or a table is never split. A file of 700 characters or fewer, and every lesson, is one row as before, and its recall tag is unchanged. (#47, closes #44)
+- **Recall shows the matched section** with the file's name and first line: `<memory name="…" section="3/9" heading="…">`. A recall holds at most one section of a file, so a long file cannot take every place; a session gets the file's other sections on later prompts. Tried on a real store with real embeddings: 100 items became 390 rows, the best match's similarity rose on most of 24 queries, and a recall showed 44 distinct sources against 38 before.
+- **An edit embeds only the sections whose text changed.** A section that moved, or a file whose date alone changed, keeps its vectors; so does a lesson whose date or status changed.
+- Counts are per file: `mfl stats` `items` and `memories_live`, the SessionStart line and "stored N update(s)". `mfl stats` adds `memory_sections_live`, the number of index rows. Creative mode offers a file once, by its first section. Self-reflection counts a changed file once.
+- The index is larger: about 4 rows per memory file on a real store. `eval/scale_bench.py --long F` measures it: at 10,000 memories with a third of them long, 37,680 rows, 61 ms per prompt and 159 MB.
+
+### Upgrade to 1.3.8
+
+From 1.3.7.
+
+| Surface | Steps |
+|---|---|
+| Claude Code | Nothing beyond the pull. The index format changed, so the next session start rebuilds it from the files (seconds for a few hundred memories; embedding finishes in the background on a large store) |
+| Claude Desktop, Grok Bot | Pull, then restart the `mem-fusion` server (restart Claude Desktop, or reconnect the connector on Grok Bot). The first call rebuilds the index |
+
+Every item counts as changed for self-reflection once after this upgrade. With `MFL_REFLECT=auto`, the next session end starts one run; tell the user to expect it.
+
+Check: `mfl/__init__.py` holds 1.3.8. `mfl stats` shows `memories_live` as before the upgrade, `memory_sections_live` at or above it, and `missing_vectors` 0 once embedding has finished. The test suite reports 276 tests, all passing.
+
 ## [1.3.7] — 2026-12-24
 
 Every version is now a tag and a GitHub release. 253 tests.

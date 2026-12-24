@@ -2,12 +2,13 @@
 
 What has shipped and what is planned. Every merge to `main` is a release with its own number, so nothing waits on `main` without one. This file is corrected at every release: the release gets a row with its date, its item leaves the plan, and anything the build showed to be wrong is fixed here. `CHANGELOG.md` has the detail of each release and the steps to upgrade to it.
 
-Last updated: 2026-12-24, at release 1.3.7.
+Last updated: 2026-12-24, at release 1.3.8.
 
 ## Releases
 
 | Version | Released | What it was |
 |---|---|---|
+| 1.3.8 | 2026-12-24 | A long memory file is indexed by section: recall returns the section that matched, one section of a file per recall; an edit embeds only what changed |
 | 1.3.7 | 2026-12-24 | Every version is a tag and a GitHub release: `scripts/gh_release.sh`, and releases published for 1.0.0 to 1.3.6 |
 | 1.3.6 | 2026-12-17 | Recall shows the part of a long memory or lesson that matched the query, behind its first line |
 | 1.3.5 | 2026-12-17 | Design note: groups and index growth (`docs/design/replicated-memory.md` §15). Nothing built |
@@ -29,7 +30,6 @@ Last updated: 2026-12-24, at release 1.3.7.
 
 | Planned as | Work | State |
 |---|---|---|
-| next | Index memories by section: one index row per section of a memory file, so recall returns the part that matched and long files are embedded whole (#44; [replicated-memory.md](docs/design/replicated-memory.md) §15) | Briefed 2026-12-17; the display cut shipped first as 1.3.6 |
 | 1.4 | Enforce at the point of use, the rest: recurrence detection, subagent coverage, plugin packaging (§6) | Lesson guards shipped early as 1.3.3; the rest is not started |
 | alongside 1.4 | Prove it: an outcome dashboard and published Corrected-Once results (§6) | Benchmark shipped in 1.2.0; the rest is not started |
 | 1.5 | Trust the store: freshness, validate before use, contradiction flags, privacy scan for memories (§6) | Not started |

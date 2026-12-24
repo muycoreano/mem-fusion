@@ -54,6 +54,23 @@ Rules that hold in every upgrade:
 
 ---
 
+## [1.3.9] — 2026-12-24
+
+A field report from a Grok Bot deployment is in the test results. Documentation only. 276 tests.
+
+### Added
+- `TEST-RESULTS.md`, "Grok Bot: built-in memory versus mem-fusion": ten questions on one live deployment, 1 pass with the built-in memory and 8 with mem-fusion 1.3.3 in keyword-only mode. Reported in #46 and not reproduced by this project. Its one miss was the 700-character cut that 1.3.6 and 1.3.8 fixed.
+
+### Upgrade to 1.3.9
+
+From 1.3.8.
+
+| Surface | Steps |
+|---|---|
+| Claude Code, Claude Desktop, Grok Bot | Nothing beyond the pull |
+
+Check: `mfl/__init__.py` holds 1.3.9.
+
 ## [1.3.8] — 2026-12-24
 
 A long memory file is indexed by section, so recall returns the part that matched. 276 tests.

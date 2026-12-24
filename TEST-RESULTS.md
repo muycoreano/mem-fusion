@@ -105,3 +105,21 @@ Both defects were first recorded in `thresholds.json` with a `known` note, which
 - **Large store:** native memory drops to 5 of 12, since its index of 412 lines is cut off when loaded. mem-fusion holds 8 of 12 at a third of the cost.
 - **mem-fusion's four misses are recall misses.** Two prompts shared no keyword with the memory and scored 0.60 on similarity, under the 0.62 gate. Two matched on keyword only, which is not enough to inject. The rule cap at session start also leaves most of 52 lessons out.
 - **Limits:** one run per cell, one model, twelve cases, and the corrections are pre-written into both stores: this measures recall and use, not whether either system captures a correction.
+
+## Grok Bot: built-in memory versus mem-fusion (reported 2026-12-17)
+
+Reported from one live Grok Bot deployment in issue #46. It was run there by hand, on that user's own store, and has not been reproduced by this project: read it as a field report, not a benchmark. Queries are described by category only.
+
+Setup: Linux, Python 3.13.5, `sqlite-vec` 0.1.9, mem-fusion 1.3.3 through `mfl mcp`, keyword-only (no Ollama). The store held 39 items (25 memories, 14 lessons, one of them retired). The other arm was Grok Bot's built-in memory with 30 stored facts. Ten questions were asked in each arm, each about something a different bot on the same account had been taught.
+
+| Arm | Pass | Partial | Miss |
+|---|---:|---:|---:|
+| Built-in memory | 1 | 3 | 6 |
+| mem-fusion (`memory_rules`, then `memory_recall`) | 8 | 1 | 1 |
+
+- `memory_rules` alone, read at session start, answered 4 of the 10. It took 12.5 ms; a `memory_recall` call took 1.4 to 1.7 ms (median, over stdio).
+- Two more questions were worded with none of the target's title words. Both found their target first on the first query, without the three-query rewording the Grok Bot instruction asks for.
+- **The miss** was item 7 of an eight-item list: the file ranked first, and recall cut it at 700 characters, before the item. That is issue #44, fixed in 1.3.6 (the shown part follows the match) and 1.3.8 (a long file is indexed by section). The report predates both; the question has not been asked again on that deployment.
+- **The partial** was a two-topic question. The half held in a lesson was answered; the half held as one line of a general profile memory was not. A preference that must always apply belongs in a lesson, which `memory_rules` reads every session.
+- The built-in memory answered what had been promoted to the shared profile, and missed rules, workflows and lessons taught to one bot.
+

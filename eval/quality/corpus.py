@@ -142,6 +142,86 @@ LESSONS = [
 DEAD = ["memory:cache-ttl-old", "memory:deploy-window-old", "lesson:L-0003", "lesson:L-0007"]
 
 
+# Long memories: each is several sections in the index, with one labeled answer deep inside.
+# A prompt about that answer should bring back the section that holds it, not the file's start.
+def _long(intro: str, sections: list[tuple[str, str]]) -> str:
+    return intro + "\n\n" + "\n\n".join(f"## {title}\n\n{text}" for title, text in sections)
+
+
+LONG_MEMORIES = [
+    ("warehouse-handbook", "reference", "2026-10-12", "Handbook for the regional warehouse: receiving, storage, picking and returns", _long(
+        "The regional warehouse runs two shifts and ships to forty stores. This handbook is what a new shift lead reads in the first week.", [
+        ("Receiving", "Trucks are booked into half-hour slots at docks one to four. A driver without a booking waits in the yard until a slot opens. Every pallet is counted against the advance shipping notice before the driver leaves, and a short count is written on the delivery note and signed by both sides. Damaged cartons are photographed on the dock, never after they have been moved."),
+        ("Storage", "Fast-moving lines live in the ground-level pick faces of aisles A to D. Reserve stock goes above, oldest date at the front. Chilled goods have their own chamber, held between two and five degrees, and its door alarm sounds after ninety seconds. Aerosols and lighter fluid are kept in the caged bay at the end of aisle K, which only shift leads can unlock."),
+        ("Picking", "Pickers work from handheld scanners, one store per trolley. A pick that scans short is reported at once so the store is not sent an incomplete line without a note. Heavy items go on the trolley first. The pick rate target is one hundred and forty lines an hour, measured over the shift, not per order."),
+        ("Returns", "Stores send returns back on the Thursday trailer. Each return needs a returns note with the reason code. Unopened stock goes back to its pick face after a date check. Anything opened or past its date goes to the write-off cage and is logged the same day, and the write-off cage is emptied by the waste contractor every second Tuesday."),
+        ("Safety", "High-visibility vests and safety shoes are worn everywhere past the red line. Forklift drivers sound the horn at every aisle end. A spill is fenced with cones before anyone fetches a mop. The fire assembly point is the staff car park by the bicycle shelter."),
+    ])),
+    ("instrument-room", "reference", "2026-09-30", "Care, calibration and booking rules for the shared instrument room", _long(
+        "The shared instrument room has six instruments that several groups use. These rules keep them working and keep the results comparable from month to month.", [
+        ("Booking", "Instruments are booked on the wall calendar in two-hour blocks, at most two blocks a day for one person. A booking not started within twenty minutes is open to anyone. Overnight runs are allowed on the plate reader and the incubator shaker only, and need a note on the door with a phone number."),
+        ("The balance", "The analytical balance sits on the stone bench and is never moved. Let a sample reach room temperature before weighing it. Brush the pan after every use. It is checked each Monday with the two hundred gram reference weight, and a reading more than a tenth of a milligram off is reported before anyone else uses it."),
+        ("The centrifuge", "Tubes are balanced in pairs to within a tenth of a gram. The lid is not opened until the rotor has fully stopped. The rotor is taken out and wiped at the end of each day and left upside down to dry. A cracked tube means the whole run is repeated and the bowl is disinfected."),
+        ("The spectrometer", "Warm the lamp for thirty minutes before the first reading of the day. Run a blank before every batch. Cuvettes are rinsed three times with the solvent in use and handled by the frosted sides only. The spectrometer is recalibrated with the holmium filter on the first working day of each quarter, and the printout is filed in the green binder."),
+        ("When something breaks", "Put the red out-of-order card on the instrument and write what happened in the fault book, with the date. Do not try a repair yourself. The service contract covers the centrifuge and the spectrometer; the balance is repaired by the supplier."),
+    ])),
+    ("village-hall-hire", "project", "2026-10-20", "How the village hall is hired out: rooms, prices, keys and the rules for events", _long(
+        "The village hall committee hires out three rooms. This note is what the bookings volunteer works from.", [
+        ("Rooms", "The main hall seats one hundred and twenty at tables or holds two hundred standing. The committee room seats sixteen around one table. The annexe has a sprung floor and mirrors and is used mostly for dance and exercise classes. The kitchen is shared and is booked with either large room, never by itself."),
+        ("Prices", "Residents pay eighteen an hour for the main hall and nine for the other rooms; others pay half as much again. Regular weekly hirers get every tenth session free. A deposit of one hundred is taken for any event with a bar and returned within a week if the hall is left clean."),
+        ("Keys", "The bookings volunteer hands over the key on the day and takes it back the next morning. Regular hirers use the key safe by the side door; its code is changed on the first of each month and sent to them by text. A lost key costs the hirer the price of a new lock."),
+        ("Events with music", "Amplified music ends at half past eleven and the hall is empty by midnight. Doors and windows on the lane side stay shut after nine. The limiter cuts the sockets on the stage if the sound stays over the set level for ten seconds, so bands are told to do a sound check with it before guests arrive."),
+        ("After the event", "Chairs go back on the trolleys in stacks of eight and tables into the store flat, not on their edges. Floors are swept, bins emptied into the wheeled bins behind the hall, and the heating turned back to the frost setting. The hirer reports breakages on the sheet by the kitchen hatch."),
+    ])),
+    ("bakery-production", "reference", "2026-11-03", "Daily production notes for the bakery: doughs, ovens, slicing and delivery", _long(
+        "The bakery makes about nine hundred loaves a night for shops and cafes within an hour's drive. These notes describe a normal night.", [
+        ("Starters and doughs", "The rye starter is fed at four in the afternoon and again at ten. White and wholemeal doughs are mixed from eleven, the enriched doughs last because they prove fastest. Dough temperature off the mixer should be twenty-four degrees; in summer the water is chilled to get there. Every batch gets a ticket with the mix time."),
+        ("Shaping and proving", "Loaves are scaled by hand to within ten grams. Tin loaves prove in the cabinet for about fifty minutes, baskets on the racks under cloths for longer. A loaf is ready when a floured finger leaves a dent that springs back slowly. Overproved dough is knocked back and reshaped once, never twice."),
+        ("Ovens", "The deck oven is loaded from the top deck down. Steam for the first ten minutes, then the dampers are opened. Tin loaves bake for thirty-five minutes and are turned out at once so the sides do not sweat. The deck oven's stone is brushed out every night and the door seals are checked on the last Sunday of the month."),
+        ("Slicing and packing", "Bread is sliced only when it has cooled to below thirty degrees at the centre, or the blades tear it. Sliced loaves are bagged and clipped with the day's colour of clip. Unsliced loaves go into paper. Each crate carries a label with the shop's name and the count."),
+        ("Delivery", "The first van leaves at a quarter past four for the coast road shops, the second at five for the town. Crates are loaded in reverse drop order. Yesterday's returns are collected at each stop, counted against the sheet, and go to the pig farmer on Friday."),
+    ])),
+    ("choir-season", "project", "2026-11-10", "The community choir's season: rehearsals, music, concerts and money", _long(
+        "The community choir has about sixty singers and gives three concerts a season. This is the plan the committee agreed for the current season.", [
+        ("Rehearsals", "Rehearsals are on Wednesday evenings from half past seven to half past nine in the school hall. Sectional rehearsals for tenors and basses are on the first Monday of the month. A singer who misses three rehearsals before a concert sits that concert out. Warm-ups start on time whether or not the room is full."),
+        ("Music", "Each singer borrows a folder with a numbered copy of every piece and returns it after the last concert. Pencil marks only. The librarian orders hire copies eight weeks ahead. Practice recordings for each voice part are on the members' page, and new pieces are added there the week they are first sung."),
+        ("Concerts", "The autumn concert is in the parish church, the winter one in the town hall and the summer one outdoors in the park. Singers arrive ninety minutes before the start for a run-through. Dress is black with a plain coloured scarf for the autumn and winter concerts. Programme notes are written by the conductor and go to the printer two weeks before."),
+        ("Money", "The subscription is paid in two halves, in September and January. Nobody is turned away for want of it; the treasurer handles reduced rates in confidence. Ticket income covers the hall and the orchestra. The accompanist is paid a fixed fee for each rehearsal and double that for a concert day, agreed at the start of the season."),
+        ("Committee", "The committee meets on the second Tuesday of alternate months. It has a chair, a treasurer, a secretary, the librarian and two voice representatives. Minutes go to every member within a week. The annual meeting is held after the last rehearsal in June."),
+    ])),
+    ("allotment-rules", "reference", "2026-10-28", "Rules and practical notes for plot holders on the allotment site", _long(
+        "The allotment site has eighty-four plots and a waiting list. These are the rules every plot holder signs, with the practical notes that go with them.", [
+        ("Plots and paths", "A full plot is about two hundred and fifty square metres; most new holders start with a half. Three quarters of a plot must be under cultivation by the end of the first June. Paths between plots are shared and kept mown to the width of the site barrow. Plot numbers are painted on a post at the front corner."),
+        ("Water", "Water comes from the six standpipes and the tanks beside them. Hoses may fill a water butt but are not left running on beds. The supply is turned off at the main from the first frost until the middle of March, so butts should be full by late October."),
+        ("Sheds and structures", "One shed and one greenhouse or polytunnel are allowed on a full plot. A shed is no larger than two metres by one and a half and is set on slabs, not concrete. Glass is not allowed in new greenhouses; use polycarbonate. Anything taller than two metres needs the committee's agreement first."),
+        ("Bonfires and waste", "Bonfires are allowed only between November and February, after four in the afternoon, and never when the wind is toward the houses. Only dry plant material from your own plot is burned. Everything else that will rot goes in the plot's compost bays. Rubble, carpet and treated timber are not brought onto the site at all."),
+        ("Bees, hens and trees", "Up to two hives may be kept on a plot by a holder who belongs to the beekeepers' association and has told both neighbours. Hens are allowed, cockerels are not. Fruit trees are on dwarfing rootstock and planted at least two metres inside the boundary so that they do not shade the next plot."),
+    ])),
+]
+
+# (prompt, file, text that only the answering section holds)
+LONG_QUERIES = [
+    ("where do the aerosols and the lighter fluid get stored", "warehouse-handbook", "caged bay at the end of aisle K"),
+    ("which bay is locked so that only shift leads can open it", "warehouse-handbook", "caged bay at the end of aisle K"),
+    ("how often does the waste contractor empty the write-off cage", "warehouse-handbook", "every second Tuesday"),
+    ("when is the spectrometer recalibrated with the holmium filter", "instrument-room", "first working day of each quarter"),
+    ("where is the calibration printout for the spectrometer kept", "instrument-room", "green binder"),
+    ("how closely do centrifuge tubes have to be balanced", "instrument-room", "within a tenth of a gram"),
+    ("when does amplified music have to stop at the village hall", "village-hall-hire", "half past eleven"),
+    ("the band says the power on the stage keeps cutting out during their set", "village-hall-hire", "limiter cuts the sockets"),
+    ("how often is the key safe code changed", "village-hall-hire", "first of each month"),
+    ("when are the deck oven door seals checked", "bakery-production", "last Sunday of the month"),
+    ("how warm can a loaf be when it goes through the slicer", "bakery-production", "below thirty degrees"),
+    ("what time does the first delivery van leave", "bakery-production", "quarter past four"),
+    ("how is the accompanist paid for a concert day", "choir-season", "double that for a concert day"),
+    ("how many rehearsals can a singer miss before sitting a concert out", "choir-season", "misses three rehearsals"),
+    ("when is the water turned off at the allotment", "allotment-rules", "first frost until the middle of March"),
+    ("can I have a bonfire on my plot in the summer", "allotment-rules", "between November and February"),
+    ("am I allowed to keep a cockerel with my hens", "allotment-rules", "cockerels are not"),
+    ("how big can my shed be", "allotment-rules", "two metres by one and a half"),
+]
+
+
 def _q(q, kind, expect=(), ok=(), never=()):
     return {"q": q, "kind": kind, "expect": list(expect), "ok": list(ok), "never": list(never)}
 

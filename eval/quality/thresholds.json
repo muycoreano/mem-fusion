@@ -14,6 +14,12 @@
  "recall.mrr": {
   "min": 0.87
  },
+ "recall.section_first": {
+  "min": 0.94
+ },
+ "recall.section_shown": {
+  "min": 0.94
+ },
  "accuracy.precision": {
   "min": 0.62
  },

@@ -78,7 +78,29 @@ def suite_recall(emb: Embedder, notes: list) -> dict:
         if miss:
             notes.append(f"recall miss [{r['kind']}] {r['q']!r}: wanted {miss}, injected {r['got']}, "
                          f"first expected at rank {r['rank']}")
+    m.update(_sections(emb, notes))
     return m
+
+
+def _sections(emb: Embedder, notes: list) -> dict:
+    """Long memories beside the usual corpus: does a prompt about a fact deep in a long file bring
+    back the section that holds it? `section_first`: the first hit is that section. `section_shown`:
+    the text injected for a first prompt contains the fact."""
+    with Store(emb, memories=corpus.MEMORIES + corpus.LONG_MEMORIES) as s:
+        s.index()
+        first = shown = 0
+        for q, stem, answer in corpus.LONG_QUERIES:
+            hits, _ = search.search(q)
+            got_first = bool(hits) and hits[0].stem == stem and answer in hits[0].body
+            got_shown = answer in s.ask(q).context
+            first += got_first
+            shown += got_shown
+            if not (got_first and got_shown):
+                lead = f"{hits[0].key}" if hits else "nothing"
+                notes.append(f"section miss {q!r}: wanted the part of {stem} with {answer!r}; first hit {lead}; "
+                             f"{'shown' if got_shown else 'not shown'}")
+    n = len(corpus.LONG_QUERIES)
+    return {"recall.section_first": _ratio(first, n), "recall.section_shown": _ratio(shown, n)}
 
 
 def suite_accuracy(emb: Embedder, notes: list) -> dict:

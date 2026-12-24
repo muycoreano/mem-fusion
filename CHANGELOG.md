@@ -54,6 +54,30 @@ Rules that hold in every upgrade:
 
 ---
 
+## [1.3.7] — 2026-12-24
+
+Every version is now a tag and a GitHub release. 253 tests.
+
+### Added
+- **`scripts/gh_release.sh <version>`** tags the release commit `v<version>` and publishes the GitHub release, with that version's section of this file as the notes. The newest version is marked Latest. `--notes <version>` prints the notes and changes nothing. Running it twice for one version changes nothing, and it refuses a tag that already names another commit.
+- Tags and GitHub releases for every version from 1.0.0 to 1.3.6, each on its release commit. Before this the repository's Releases page showed only `v0.1.0`.
+
+### Changed
+- The landing step in the development guide (`skills/mem-fusion/references/dev.md`) ends with the script: a release is not cut until the Releases page shows it.
+- Self-reflection guide and prompt: when a memory file changed, check its own description, the date on its "Current state" heading and its line in `MEMORY.md` first, since those keep the old value after the body has moved on.
+
+### Upgrade to 1.3.7
+
+From 1.3.6.
+
+| Surface | Steps |
+|---|---|
+| Claude Code, Claude Desktop, Grok Bot | Nothing beyond the pull |
+
+A checkout can now be put on an exact version with `git checkout v1.3.7`; upgrades still follow "How to upgrade" above and stay on `main`.
+
+Check: `mfl/__init__.py` holds 1.3.7. `git tag -l 'v1.*'` lists every version in this file. The test suite reports 253 tests, all passing.
+
 ## [1.3.6] — 2026-12-17
 
 Recall shows the part of a long memory or lesson that matched, not always its start. 252 tests.

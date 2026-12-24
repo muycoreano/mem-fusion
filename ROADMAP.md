@@ -2,12 +2,13 @@
 
 What has shipped and what is planned. Every merge to `main` is a release with its own number, so nothing waits on `main` without one. This file is corrected at every release: the release gets a row with its date, its item leaves the plan, and anything the build showed to be wrong is fixed here. `CHANGELOG.md` has the detail of each release and the steps to upgrade to it.
 
-Last updated: 2026-12-17, at release 1.3.6.
+Last updated: 2026-12-24, at release 1.3.7.
 
 ## Releases
 
 | Version | Released | What it was |
 |---|---|---|
+| 1.3.7 | 2026-12-24 | Every version is a tag and a GitHub release: `scripts/gh_release.sh`, and releases published for 1.0.0 to 1.3.6 |
 | 1.3.6 | 2026-12-17 | Recall shows the part of a long memory or lesson that matched the query, behind its first line |
 | 1.3.5 | 2026-12-17 | Design note: groups and index growth (`docs/design/replicated-memory.md` §15). Nothing built |
 | 1.3.4 | 2026-12-17 | Grok Bot: a lesson guard can be mirrored as an Auto-review `ask_first` rule (`INSTALL.md` G4a); documentation only. Every merge to `main` is now a release |
@@ -38,7 +39,7 @@ Last updated: 2026-12-17, at release 1.3.6.
 
 ## How this file is kept
 
-At every release, in the same commit as the changelog section and the version: add the row to "Releases" with the date, move what shipped out of "Planned", correct any description the build proved wrong, and set "Last updated". Every merge to `main` is a release, however small, so that commit follows each merge at once. A test checks that every version in `CHANGELOG.md` has a row here with the same date.
+At every release, in the same commit as the changelog section and the version: add the row to "Releases" with the date, move what shipped out of "Planned", correct any description the build proved wrong, and set "Last updated". Every merge to `main` is a release, however small, so that commit follows each merge at once. The release is then tagged and published with `scripts/gh_release.sh <version>`. A test checks that every version in `CHANGELOG.md` has a row here with the same date.
 
 ---
 

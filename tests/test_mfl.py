@@ -865,6 +865,19 @@ class BundledSkillTests(unittest.TestCase):
         self.assertNotIn("Unreleased", sections)
         self.assertNotIn("not yet released", (root / "ROADMAP.md").read_text())
 
+    def test_release_script_finds_the_notes_of_every_version(self):
+        """scripts/gh_release.sh publishes a version's changelog section as its GitHub release notes."""
+        import subprocess
+        root = Path(__file__).resolve().parent.parent
+        script = str(root / "scripts/gh_release.sh")
+        for version in re.findall(r"^## \[([^\]]+)\]", (root / "CHANGELOG.md").read_text(), re.M):
+            out = subprocess.run(["bash", script, "--notes", version], cwd=root, capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn(f"### Upgrade to {version}", out.stdout)
+            self.assertNotIn("\n## [", out.stdout)
+        out = subprocess.run(["bash", script, "--notes", "0.0.0"], cwd=root, capture_output=True, text=True)
+        self.assertEqual(out.returncode, 1)
+
     def test_no_file_names_a_removed_skill_path(self):
         gone = re.compile(r"skills/(be-creative|self-reflection|mem-fusion-dev)\b")
         for p in [*self.SKILL.rglob("*"), *(ROOT / "mfl").glob("*.py"), ROOT / "bin/mfl", ROOT / "INSTALL.md",

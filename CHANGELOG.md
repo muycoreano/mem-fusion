@@ -54,6 +54,41 @@ Rules that hold in every upgrade:
 
 ---
 
+## [1.3.10] — 2026-12-24
+
+The README says where mem-fusion works: Claude Code, Claude Desktop and Grok Bot. Documentation only. 276 tests.
+
+### Changed
+- `README.md`: the opening line names Claude and Grok. A new section, "Where it works", compares the three assistants: how each connects, what is automatic and what the assistant must call, how search works without Ollama, which store each uses, and what this project tests itself (Grok Bot support is reported from live deployments, not tested here). Install has a prompt for Claude Desktop and one for Grok Bot.
+- The repository's description and topics on GitHub name Claude and Grok, and no longer name parts removed in 1.0.
+
+### Upgrade to 1.3.10
+
+From 1.3.9.
+
+| Surface | Steps |
+|---|---|
+| Claude Code, Claude Desktop, Grok Bot | Nothing beyond the pull |
+
+Check: `mfl/__init__.py` holds 1.3.10.
+
+## [1.3.9] — 2026-12-24
+
+A field report from a Grok Bot deployment is in the test results. Documentation only. 276 tests.
+
+### Added
+- `TEST-RESULTS.md`, "Grok Bot: built-in memory versus mem-fusion": ten questions on one live deployment, 1 pass with the built-in memory and 8 with mem-fusion 1.3.3 in keyword-only mode. Reported in #46 and not reproduced by this project. Its one miss was the 700-character cut that 1.3.6 and 1.3.8 fixed.
+
+### Upgrade to 1.3.9
+
+From 1.3.8.
+
+| Surface | Steps |
+|---|---|
+| Claude Code, Claude Desktop, Grok Bot | Nothing beyond the pull |
+
+Check: `mfl/__init__.py` holds 1.3.9.
+
 ## [1.3.8] — 2026-12-24
 
 A long memory file is indexed by section, so recall returns the part that matched. 276 tests.

@@ -51,6 +51,31 @@ def cap_per_file(hits: list, limit: int | None = None) -> list:
     return out
 
 
+FETCH_GROWTH = 8   # rows read for each file wanted: 160 for the usual 20
+
+
+def _fetch(con, k: int, rows_for) -> list:
+    """The best rows from `rows_for(limit)`, up to the row that brings the `k`-th distinct file.
+    Every section of a long file carries the file's description, so its sections can take all of
+    the first `k` rows and keep other files out. So more rows are read, in one query (a second
+    one would scan the vectors again), and the list is cut where `k` files are held. When the
+    first `k` rows are `k` files, the result is those rows, as before."""
+    rows = rows_for(k * FETCH_GROWTH)
+    rids = [r["rowid"] for r in rows]
+    files = {}
+    for i in range(0, len(rids), 500):
+        chunk = rids[i:i + 500]
+        files.update({r["rid"]: (r["kind"], r["stem"] or r["rid"]) for r in con.execute(
+            f"SELECT rid, kind, stem FROM items WHERE rid IN ({','.join('?' * len(chunk))})", chunk)})
+    held, out = set(), []
+    for r in rows:
+        held.add(files.get(r["rowid"], r["rowid"]))
+        out.append(r)
+        if len(held) == k:
+            break
+    return out
+
+
 WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-]{2,}")
 
 
@@ -93,9 +118,9 @@ def search(query: str, *, con=None, k: int = 20, timeout: float | None = None,
                      timeout=timeout if timeout is not None else config.EMBED_TIMEOUT_HOOK)
     if qv:
         info["vector"] = True
-        rows = con.execute(
+        rows = _fetch(con, k, lambda n: con.execute(
             "SELECT rowid, distance FROM vec_items WHERE embedding MATCH ? AND k = ? ORDER BY distance",
-            (db.pack(qv[0]), k)).fetchall()
+            (db.pack(qv[0]), n)).fetchall())
         # An all-zero vector has no cosine distance (NULL): leave that item out of the vector
         # ranking, as if it had no vector, so one bad row can't break every search.
         for i, r in enumerate(r for r in rows if r["distance"] is not None):
@@ -105,8 +130,8 @@ def search(query: str, *, con=None, k: int = 20, timeout: float | None = None,
     kw_rank = {}
     fq = _fts_query(query)
     if fq:
-        rows = con.execute("SELECT rowid FROM fts_items WHERE fts_items MATCH ? ORDER BY bm25(fts_items) LIMIT ?",
-                           (fq, k)).fetchall()
+        rows = _fetch(con, k, lambda n: con.execute(
+            "SELECT rowid FROM fts_items WHERE fts_items MATCH ? ORDER BY bm25(fts_items) LIMIT ?", (fq, n)).fetchall())
         kw_rank = {r["rowid"]: i for i, r in enumerate(rows)}
 
     # A keyword hit outside the vector top-k has no similarity yet, and the gate needs one. On a

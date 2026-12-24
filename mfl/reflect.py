@@ -23,7 +23,7 @@ from pathlib import Path
 from . import config, work
 
 log = logging.getLogger("mfl.reflect")
-SECTION_KEY = re.compile(r"#\d+$")   # as sources.file_key; not imported, to keep this hook's start light
+SECTION_KEY = re.compile(r"/\d+$")   # as sources.file_key; not imported, to keep this hook's start light
 MFL_BIN = Path(__file__).resolve().parent.parent / "bin/mfl"
 LOCK_STALE_SECONDS = 2 * 3600   # a run takes minutes; a lock this old belongs to nothing
 

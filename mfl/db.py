@@ -18,12 +18,12 @@ import sqlite_vec
 
 from . import config
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS items (
   rid           INTEGER PRIMARY KEY,
-  key           TEXT UNIQUE NOT NULL,      -- lesson:L-0001 | memory:<file stem> | memory:<file stem>#<section>, from 2
+  key           TEXT UNIQUE NOT NULL,      -- lesson:L-0001 | memory:<file stem> | memory:<file stem>/<section>, from 2
   kind          TEXT NOT NULL,             -- lesson | memory
   title         TEXT NOT NULL,
   body          TEXT NOT NULL,             -- what gets injected

@@ -111,14 +111,14 @@ def signature(state: dict[str, tuple[int, int]]) -> str:
     return h.hexdigest()
 
 
-SECTION_KEY = re.compile(r"#\d+$")
+SECTION_KEY = re.compile(r"/\d+$")   # "/" cannot be in a file name, so no stem can look like a section
 HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t#]*$")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
 
 def file_key(key: str) -> str:
-    """An item's key without its section number: `memory:plan#3` is part of `memory:plan`."""
+    """An item's key without its section number: `memory:plan/3` is part of `memory:plan`."""
     return SECTION_KEY.sub("", key)
 
 
@@ -235,7 +235,7 @@ def read_memory(p: Path) -> list[Record] | None:
     for n, (heading, part) in enumerate(parts, 1):
         row = f"{heading}\n{part}" if heading else part
         out.append(Record(
-            key=f"memory:{p.stem}" + (f"#{n}" if n > 1 else ""), kind="memory", title=desc or fm.get("name") or p.stem,
+            key=f"memory:{p.stem}" + (f"/{n}" if n > 1 else ""), kind="memory", title=desc or fm.get("name") or p.stem,
             body=row, embed_text=f"{desc}\n{row}", source_path=str(p), type=mtype,
             status=status, superseded_by=superseded if superseded not in ("", "none") else None,
             as_of=as_of, stem=p.stem, section=n, sections=len(parts), heading=heading, head=head,

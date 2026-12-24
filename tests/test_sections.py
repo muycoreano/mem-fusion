@@ -92,8 +92,8 @@ class TestSplitting(unittest.TestCase):
         self.assertEqual({h for h, _ in self.split(body)}, {"Real"})
 
     def test_file_key_drops_the_section_number_only(self):
-        self.assertEqual([sources.file_key(k) for k in ("memory:plan", "memory:plan#3", "lesson:L-0004", "memory:q#3-notes")],
-                         ["memory:plan", "memory:plan", "lesson:L-0004", "memory:q#3-notes"])
+        self.assertEqual([sources.file_key(k) for k in ("memory:plan", "memory:plan/3", "lesson:L-0004", "memory:plan#3")],
+                         ["memory:plan", "memory:plan", "lesson:L-0004", "memory:plan#3"])
 
 
 class Sections(Mcp):
@@ -140,7 +140,7 @@ class TestIndexing(Sections):
         self.run_index()
         rows = self.rows("shelf-list")
         self.assertGreater(len(rows), 2)
-        self.assertEqual([r["key"] for r in rows], ["memory:shelf-list"] + [f"memory:shelf-list#{n}" for n in range(2, len(rows) + 1)])
+        self.assertEqual([r["key"] for r in rows], ["memory:shelf-list"] + [f"memory:shelf-list/{n}" for n in range(2, len(rows) + 1)])
         self.assertEqual({(r["sections"], r["title"], r["head"], r["embedded"]) for r in rows},
                          {(len(rows), "Workshop shelf list of eight numbered items", "Workshop shelf list, eight numbered items.", 1)})
         self.assertEqual("\n".join(r["body"] for r in rows), SHELF)
@@ -323,6 +323,68 @@ class TestRecall(Sections):
         self.assertEqual(ctx.count("walk-places (0/12 done)"), 1)
 
 
+class TestFollowUps(Sections):
+    """Issue #48: one long file must not fill the fetch, and no file name can look like a section."""
+
+    def test_thirty_sections_matching_one_word_do_not_keep_five_short_files_out(self):
+        # Thirty short sections that say the word often rank ahead of five long notes that say it once.
+        self.write("almanac", "The almanac of field places, with one entry for each visit.\n\n" + "\n\n".join(
+            f"## Almanac entry {n}\n\nAlmanac visit {n}: the almanac records the {TOPICS[n % 12]}, and the almanac was signed."
+            for n in range(30)) + "\n\n" + para("orchard"), desc="The almanac of field places")
+        for i, w in enumerate(TOPICS[3:8]):
+            self.write(f"note-{i}", f"{para(w)} {para(w, 1)} It is in the almanac.", desc=f"A note on the {w}")
+        self.run_index()
+        self.assertGreaterEqual(len(self.rows("almanac")), 30)
+        want = {f"memory:note-{i}" for i in range(5)}
+        for keyword_only in (True, False):
+            with mock.patch.object(embed, "embed", lambda *a, **k: None) if keyword_only else mock.patch.object(config, "MAX_INJECT", 3):
+                hits, info = search.search("almanac", gate=False)
+            keys = [h.key for h in hits]
+            self.assertEqual(info["vector"], not keyword_only)
+            self.assertLessEqual(want, set(keys), keys)
+            self.assertEqual(sum(h.stem == "almanac" for h in hits), config.MAX_SECTIONS_PER_FILE)
+            everything, _ = search.search("almanac", gate=False, per_file=False)
+            self.assertGreaterEqual(sum(h.stem == "almanac" for h in everything), 20)
+
+    def test_a_fetch_stops_at_the_row_that_brings_the_last_file_wanted(self):
+        self.write("almanac", "\n\n".join(para(w, n) for n in range(70) for w in TOPICS[:3]))
+        self.run_index()
+        asked = []
+        with closing(db.connect()) as con:
+            fetch = lambda where: search._fetch(con, 2, lambda n: asked.append(n) or con.execute(
+                f"SELECT rid AS rowid FROM items WHERE {where} ORDER BY stem, section LIMIT ?", (n,)).fetchall())
+            self.assertEqual(len(fetch("kind='lesson'")), 2)                         # two files in the first two rows
+            self.assertEqual(len(fetch("stem='shelf-list'")), len(self.rows("shelf-list")))   # one file: every row it has
+            self.assertEqual(len(fetch("stem='almanac'")), 2 * search.FETCH_GROWTH)   # and never more than this
+            rows = fetch("stem IN ('shelf-list', 'standup-format')")                 # the second file comes after the first's rows
+            self.assertEqual(len(rows), len(self.rows("shelf-list")) + 1)
+        self.assertEqual(asked, [2 * search.FETCH_GROWTH] * 4)                       # one query each
+
+    def test_a_file_named_like_a_section_is_its_own_file(self):
+        self.write("plan", long_file(), desc="The plan for the field places")
+        self.write("plan#2", "The second plan is only about the windmill and its sails.", desc="The windmill plan")
+        self.write("plan#3", long_file(TOPICS[:6]).replace("zeppelin", "dirigible"), desc="A third plan, long as well")
+        for _ in range(2):                                           # nothing is overwritten at the next run
+            res = self.run_index()
+            (short,) = self.rows("plan#2")
+            self.assertEqual((short["key"], short["sections"]), ("memory:plan#2", 1))
+            plan, third = self.rows("plan"), self.rows("plan#3")
+            self.assertEqual([r["key"] for r in plan[:3]], ["memory:plan", "memory:plan/2", "memory:plan/3"])
+            self.assertEqual([r["key"] for r in third[:2]], ["memory:plan#3", "memory:plan#3/2"])
+            self.assertEqual({r["source_path"] for r in plan}, {str(self.s.memory / "plan.md")})
+            self.assertEqual("\n\n".join(r["body"] for r in plan), long_file())
+        self.assertEqual((res["changed"], res["removed"], self.sent), (0, 0, []))
+        self.assertEqual(search.search("the windmill and its sails")[0][0].key, "memory:plan#2")
+        self.assertEqual(search.search("where is the zeppelin hangar key")[0][0].stem, "plan")
+        self.assertEqual(search.search("where is the dirigible hangar key")[0][0].stem, "plan#3")
+        stats = json.loads(self.mfl("stats").stdout)
+        self.assertEqual((stats["memories_live"], stats["memory_sections_live"]),
+                         (5, len(plan) + len(third) + 1 + len(self.rows("shelf-list")) + 1))
+        live = reflect.live_hashes()
+        self.assertEqual([k for k in reflect.changed({}, live) if "plan" in k], ["memory:plan", "memory:plan#2", "memory:plan#3"])
+        self.assertEqual(sources.file_key("memory:plan#3/2"), "memory:plan#3")
+
+
 class TestPerFile(Sections):
     def test_reflection_counts_a_file_once_however_many_sections_changed(self):
         self.write("field-notes", long_file())
@@ -346,7 +408,7 @@ class TestPerFile(Sections):
             with closing(db.connect()) as con:
                 picks, _ = far.far("how should the release checklist be ordered", con=con, k=6, seed=seed, exclude=())
             self.assertTrue(picks)
-            self.assertEqual([p.key for p in picks if "#" in p.key], [])
+            self.assertEqual([p.key for p in picks if "/" in p.key], [])
             self.assertEqual(len({p.key for p in picks}), len(picks))
 
 

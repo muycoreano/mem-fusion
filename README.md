@@ -1,8 +1,10 @@
 # mem-fusion
 
-Long-term memory for Claude Code that runs on your machine: it recalls the right lesson or memory on every prompt, and makes sure corrections get recorded.
+Long-term memory for Claude and Grok that runs on your machine: it recalls the right lesson or memory on every prompt, and makes sure corrections get recorded. It works in Claude Code, Claude Desktop and Grok Bot.
 
 ## Why mem-fusion?
+
+This section describes Claude Code, where mem-fusion does the most. [Where it works](#where-it-works) says what the other assistants get.
 
 Claude Code already keeps memory files. On their own they leave four problems:
 
@@ -25,9 +27,25 @@ mem-fusion adds a small local index and three hooks on top of the same files:
 
 It stays out of the way: everything runs locally, the memories remain plain Markdown you can read and edit, and a failing hook never blocks a session.
 
+## Where it works
+
+One codebase, three assistants. Each has its own store on the computer where it runs; nothing is copied between computers.
+
+| | Claude Code | Claude Desktop | Grok Bot |
+|---|---|---|---|
+| How it connects | Hooks on session start, each prompt, each tool call and session end | Four tools from `mfl mcp`, installed as a Desktop extension | The same four tools from `mfl mcp`, added as a custom MCP server |
+| Rules at the start of a session | Injected by the hook | The assistant calls `memory_rules`, told to by a standing instruction | The same, by a standing behavior rule |
+| Recall on a prompt | Automatic, every prompt | The assistant calls `memory_recall` | The assistant calls `memory_recall` |
+| Recording a correction | Detected from your message, and queued if it was not recorded | The assistant calls `memory_record`, or `memory_flag` to leave it for later | The same |
+| Search | Meaning and keywords (Ollama) | Meaning and keywords (Ollama) | Keywords unless Ollama runs on the bot's computer; the standing rule rewords each search three ways to cover paraphrases |
+| Store | Shared with Claude Desktop on the same computer | Shared with Claude Code on the same computer | One store for every bot on the account, on the bot's computer |
+| Tested by this project | Yes: the test suite and CI on macOS and Linux | The server is tested; a live Desktop chat is not part of the suite | No. Reported working from live deployments (issues #30 and #46) |
+
+**Grok Bot.** Grok Bot has no hooks, so nothing forces a bot to call the tools: the standing rule asks it to, and the log shows the calls it made. With that limit, one deployment reported 8 of 10 questions answered against 1 of 10 with Grok Bot's built-in memory, on mem-fusion 1.3.3 with keyword search only ([TEST-RESULTS.md](TEST-RESULTS.md#grok-bot-built-in-memory-versus-mem-fusion-reported-2026-12-17); a field report, not reproduced here). A lesson guard can be mirrored as a Grok Bot Auto-review rule by hand. Not available there: correction detection from transcripts, workstreams and the concurrent-session guard, and self-reflection. The full list is under "Limits today" in [INSTALL.md](INSTALL.md#limits-today).
+
 ## Install
 
-Requirements: macOS or Linux, Claude Code, Python 3.12+ and [Ollama](https://ollama.com). Then let Claude do the install:
+**Claude Code and Claude Desktop.** Requirements: macOS or Linux, Claude Code, Python 3.12+ and [Ollama](https://ollama.com). Then let Claude do the install:
 
 ```bash
 git clone https://github.com/muycoreano/mem-fusion ~/code/mem-fusion
@@ -36,9 +54,12 @@ cd ~/code/mem-fusion && claude
 
 - **New install.** Tell Claude: `Follow INSTALL.md to install mem-fusion on this machine, and verify each step.`
 - **Upgrading an install.** Tell Claude: `Upgrade mem-fusion by following CHANGELOG.md, and show me each step that needs me.` Every version in [CHANGELOG.md](CHANGELOG.md) ends with its own upgrade steps.
+- **Claude Desktop.** After the install above, tell Claude: `Follow the Claude Desktop section of INSTALL.md.` It builds the extension; opening it in Claude Desktop and pasting the instructions are your steps.
 - **Upgrading from v0.5.** Tell Claude: `Follow UPGRADE-TO-V1.x-FROM-V0.x.md to upgrade my mem-fusion v0.5 install. Show me the export dry run before writing files.`
 
-[INSTALL.md](INSTALL.md) has every step, the configuration variables, troubleshooting and uninstall. [UPGRADE-TO-V1.x-FROM-V0.x.md](UPGRADE-TO-V1.x-FROM-V0.x.md) covers moving v0.5 memories out of Qdrant into files, removing v0.5, and updating skills and scheduled jobs that call its tools.
+**Grok Bot.** Requirements: a Grok Bot account with a computer, and Python 3.12+ on it; Ollama is optional. Tell the bot: `Clone https://github.com/muycoreano/mem-fusion and follow the Grok Bot section of its INSTALL.md.` It takes about 10 minutes, once, for every bot on the account. To upgrade, tell it: `Upgrade mem-fusion by following its CHANGELOG.md.`
+
+[INSTALL.md](INSTALL.md) has every step for each assistant, the configuration variables, troubleshooting and uninstall. [UPGRADE-TO-V1.x-FROM-V0.x.md](UPGRADE-TO-V1.x-FROM-V0.x.md) covers moving v0.5 memories out of Qdrant into files, removing v0.5, and updating skills and scheduled jobs that call its tools.
 
 When it is running, every hook prints a status line in Claude Code:
 

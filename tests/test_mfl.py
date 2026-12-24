@@ -202,6 +202,9 @@ class TestIndexAndSearch(Base):
         self.assertEqual((r["changed"], r["embedded"]), (0, 0))
         recs = self.recs(); recs[0].body = "Confirm the target environment; roll back with the release tag"
         r = index.run(records=recs, con=self.con)
+        self.assertEqual((r["changed"], r["embedded"]), (1, 0))   # the embedded text is the same: the vector is kept
+        recs[0].embed_text += "\n" + recs[0].body
+        r = index.run(records=recs, con=self.con)
         self.assertEqual((r["changed"], r["embedded"]), (1, 1))
         r = index.run(records=recs[:-1], con=self.con)
         self.assertEqual(r["removed"], 1)

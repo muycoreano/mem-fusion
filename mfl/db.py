@@ -4,6 +4,9 @@ The index is derived from the source files, so it never migrates: when the schem
 version or the embedding model changes, connect() drops everything and the next
 index run rebuilds it. That keeps an install working across years of upgrades.
 
+A memory file longer than config.SECTION_MAX_CHARS is several rows, one per section; `section=1`
+selects one row per file.
+
 Only live items (not retired, not superseded) have rows in vec_items and fts_items,
 so dead items cost nothing at query time and can't crowd live ones out of the top k.
 """
@@ -15,12 +18,12 @@ import sqlite_vec
 
 from . import config
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS items (
   rid           INTEGER PRIMARY KEY,
-  key           TEXT UNIQUE NOT NULL,      -- lesson:L-0001 | memory:<file stem>
+  key           TEXT UNIQUE NOT NULL,      -- lesson:L-0001 | memory:<file stem> | memory:<file stem>#<section>, from 2
   kind          TEXT NOT NULL,             -- lesson | memory
   title         TEXT NOT NULL,
   body          TEXT NOT NULL,             -- what gets injected
@@ -31,6 +34,12 @@ CREATE TABLE IF NOT EXISTS items (
   as_of         TEXT NOT NULL DEFAULT '',
   source_path   TEXT NOT NULL,
   content_hash  TEXT NOT NULL,             -- sha256(NFC(text))
+  embed_hash    TEXT NOT NULL DEFAULT '',  -- of the embedded text alone: decides whether the vector is kept
+  stem          TEXT NOT NULL DEFAULT '',  -- file stem or lesson id: the same for every section of a file
+  section       INTEGER NOT NULL DEFAULT 1,
+  sections      INTEGER NOT NULL DEFAULT 1,
+  heading       TEXT NOT NULL DEFAULT '',  -- the section's heading path
+  head          TEXT NOT NULL DEFAULT '',  -- the file's first line, for a later section
   live          INTEGER NOT NULL DEFAULT 1,
   embedded      INTEGER NOT NULL DEFAULT 0,
   groups_json   TEXT NOT NULL DEFAULT '["personal"]',

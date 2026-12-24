@@ -1,6 +1,10 @@
 """Scale benchmark: synthetic corpora of N memories and L lessons, generic generated text.
 
     ~/.local/share/mem-fusion/venv/bin/python -I eval/scale_bench.py 1000 10000 50000
+    ~/.local/share/mem-fusion/venv/bin/python -I eval/scale_bench.py --long 0.33 10000
+
+`--long F` makes that fraction of the memories long enough to be indexed as several sections
+(about 2,500 characters in paragraphs); `rows` in the output is the number of index rows.
 
 Measures every path a hook takes, plus a full rebuild and the audit. Embeddings
 are faked (deterministic pseudo-random unit vectors), so the numbers are mem-fusion's
@@ -57,15 +61,17 @@ def fake_embed(texts, *, query=False, timeout=None):
     return out
 
 
-def build_corpus(root: Path, n_mem: int, n_les: int, retired_frac: float = 0.3):
+def build_corpus(root: Path, n_mem: int, n_les: int, retired_frac: float = 0.3, long_frac: float = 0.0):
     rng = random.Random(42)
+    long_rng = random.Random(7)   # its own stream: the short memories are the same text with or without long ones
     mem = root / "memory"; mem.mkdir(parents=True)
     for i in range(n_mem):
         status = "\n  status: retired" if rng.random() < retired_frac else ""
+        more = "".join(f"\n{text(long_rng, 45)}\n" for _ in range(6)) if long_rng.random() < long_frac else ""
         (mem / f"m{i:06d}.md").write_text(
             f"---\nname: m{i:06d}\ndescription: {text(rng, 10)}\nmetadata:\n  type: {rng.choice(TYPES)}\n"
             f"  as_of: 20{rng.randint(24, 29)}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}{status}\n---\n\n"
-            f"{text(rng, 60)}\n\n**Why:** {text(rng, 15)}\n\n**How to apply:** {text(rng, 20)}\n")
+            f"{text(rng, 60)}\n\n**Why:** {text(rng, 15)}\n\n**How to apply:** {text(rng, 20)}\n{more}")
     blocks = []
     for i in range(1, n_les + 1):
         st = "retired" if rng.random() < retired_frac else rng.choice(("active", "promoted"))
@@ -87,10 +93,10 @@ def timed(fn, *a, **k):
     return r, ms
 
 
-def bench(n_mem: int, n_les: int):
+def bench(n_mem: int, n_les: int, long_frac: float = 0.0):
     with tempfile.TemporaryDirectory() as d:
         root = Path(d)
-        mem, ledger = build_corpus(root, n_mem, n_les)
+        mem, ledger = build_corpus(root, n_mem, n_les, long_frac=long_frac)
         print(f"corpus {n_mem}/{n_les} built", file=sys.stderr, flush=True)
         patches = [mock.patch.object(config, "MEMORY_DIR", mem), mock.patch.object(config, "LESSONS_PATH", ledger),
                    mock.patch.object(config, "DATA_DIR", root / "data"), mock.patch.object(config, "DB_PATH", root / "data/index.db"),
@@ -105,6 +111,7 @@ def bench(n_mem: int, n_les: int):
             res, row["full_index_ms"] = timed(index.run, full=True)
             _, row["noop_index_ms"] = timed(index.run)
             with closing(db.connect()) as con:
+                row["rows"] = con.execute("SELECT COUNT(*) FROM items").fetchone()[0]
                 _, row["is_stale_ms"] = timed(index.is_stale, con)
                 q = "rollback after a failed migration on the replica"
                 (hits, _), row["search_ms"] = timed(search.search, q, con=con)
@@ -130,5 +137,8 @@ def bench(n_mem: int, n_les: int):
 
 
 if __name__ == "__main__":
-    for n in [int(a) for a in sys.argv[1:]] or [1000, 10000]:
-        print(json.dumps(bench(n, max(50, n // 10))), flush=True)
+    args = sys.argv[1:]
+    long_frac = float(args.pop(args.index("--long") + 1)) if "--long" in args else 0.0
+    args = [a for a in args if a != "--long"]
+    for n in [int(a) for a in args] or [1000, 10000]:
+        print(json.dumps(bench(n, max(50, n // 10), long_frac)), flush=True)

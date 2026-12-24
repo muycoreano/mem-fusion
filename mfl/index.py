@@ -3,7 +3,8 @@
 Cost is proportional to what changed, not to the corpus:
 - one os.scandir pass finds added, edited and removed files (by mtime and size);
 - only those files are parsed; the ledger is reparsed only when it changed;
-- only records whose content hash changed are re-embedded.
+- only rows whose embedded text changed are re-embedded: a long memory file is one row per
+  section (sources.split_sections), and a section that only moved keeps its vector.
 
 Embedding runs in batches, committed one at a time, under an optional deadline,
 so a hook never outlives its timeout and a full rebuild of a large corpus survives
@@ -23,32 +24,68 @@ log = logging.getLogger("mfl.index")
 EMBED_BATCH = 64
 
 
-def _upsert(con, rec, now) -> tuple[int, bool]:
-    """Write one record. Returns (rid, changed)."""
-    old = con.execute("SELECT rid, content_hash, live FROM items WHERE key=?", (rec.key,)).fetchone()
-    h, live = rec.hash, int(rec.live)
+def _upsert(con, rec, now, donors: dict | None = None) -> tuple[int, bool]:
+    """Write one record. Returns (rid, changed). The vector is kept when the embedded text is the
+    same as before, and taken from `donors` ({embed hash: vector}) when another row of the same
+    file had that text: a section that only moved, or whose file got a new date, is not embedded again."""
+    old = con.execute("SELECT rid, content_hash, embed_hash, embedded FROM items WHERE key=?", (rec.key,)).fetchone()
+    h, eh, live = rec.hash, rec.embed_hash, int(rec.live)
     if old and old["content_hash"] == h:
         return old["rid"], False
     triggers = "; ".join(rec.triggers)
+    keep = bool(live and old and old["embedded"] and old["embed_hash"] == eh)
+    vector = None if keep or not live else (donors or {}).get(eh)
+    embedded = int(keep or vector is not None)
+    cols = (rec.kind, rec.title, rec.body, triggers, rec.type, rec.status, rec.superseded_by, rec.as_of,
+            rec.source_path, h, eh, rec.stem, rec.section, rec.sections, rec.heading, rec.head, live, embedded)
     if old:
         rid = old["rid"]
         con.execute("""UPDATE items SET kind=?, title=?, body=?, triggers=?, type=?, status=?, superseded_by=?,
-                       as_of=?, source_path=?, content_hash=?, live=?, embedded=0, indexed_at=? WHERE rid=?""",
-                    (rec.kind, rec.title, rec.body, triggers, rec.type, rec.status, rec.superseded_by,
-                     rec.as_of, rec.source_path, h, live, now, rid))
-        con.execute("DELETE FROM vec_items WHERE rowid=?", (rid,))
+                       as_of=?, source_path=?, content_hash=?, embed_hash=?, stem=?, section=?, sections=?, heading=?,
+                       head=?, live=?, embedded=?, indexed_at=? WHERE rid=?""", (*cols, now, rid))
+        if not keep:
+            con.execute("DELETE FROM vec_items WHERE rowid=?", (rid,))
         con.execute("DELETE FROM fts_items WHERE rowid=?", (rid,))
     else:
         rid = con.execute("""INSERT INTO items(key, kind, title, body, triggers, type, status, superseded_by,
-                             as_of, source_path, content_hash, live, embedded, groups_json, origin_node, indexed_at)
-                             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)""",
-                          (rec.key, rec.kind, rec.title, rec.body, triggers, rec.type, rec.status,
-                           rec.superseded_by, rec.as_of, rec.source_path, h, live,
-                           json.dumps(config.DEFAULT_GROUPS), config.ROLE, now)).lastrowid
+                             as_of, source_path, content_hash, embed_hash, stem, section, sections, heading, head,
+                             live, embedded, groups_json, origin_node, indexed_at)
+                             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                          (rec.key, *cols, json.dumps(config.DEFAULT_GROUPS), config.ROLE, now)).lastrowid
+    if vector is not None:
+        con.execute("INSERT INTO vec_items(rowid, embedding) VALUES(?, ?)", (rid, vector))
     if live:   # dead items stay in `items` for stats, but never in the search tables
         con.execute("INSERT INTO fts_items(rowid, title, body, triggers) VALUES(?,?,?,?)",
                     (rid, rec.title, rec.body, " ".join(rec.triggers)))
     return rid, True
+
+
+def _upsert_file(con, path: str, recs: list, now, texts: dict) -> tuple[list[str], int]:
+    """Bring one memory file's rows in line with its sections. Returns (changed keys, rows removed)."""
+    old = con.execute("SELECT rid, key, content_hash, embed_hash, embedded FROM items WHERE source_path=?",
+                      (path,)).fetchall()
+    was = {r["key"]: r for r in old}
+    # Vectors of this file's rows that are about to be rewritten or removed, by the text they stand for.
+    moving = {r["embed_hash"]: r["rid"] for r in old if r["embedded"]}
+    needed = {rec.embed_hash for rec in recs
+              if not (rec.key in was and was[rec.key]["content_hash"] == rec.hash)
+              and not (rec.key in was and was[rec.key]["embedded"] and was[rec.key]["embed_hash"] == rec.embed_hash)}
+    donors = {}
+    for eh in needed & set(moving):
+        row = con.execute("SELECT embedding FROM vec_items WHERE rowid=?", (moving[eh],)).fetchone()
+        if row:
+            donors[eh] = row[0]
+    changed, keep = [], set()
+    for rec in recs:
+        keep.add(rec.key)
+        texts[rec.key] = rec.embed_text
+        if _upsert(con, rec, now, donors)[1]:
+            changed.append(rec.key)
+    removed = 0
+    for r in old:   # sections that no longer exist, and a row left by an older key for this path
+        if r["key"] not in keep:
+            _delete(con, r["rid"]); removed += 1
+    return changed, removed
 
 
 def _delete(con, rid) -> None:
@@ -134,15 +171,12 @@ def run(full: bool = False, records: list | None = None, con=None, deadline: flo
         for p in changed:
             if p == ledger:
                 continue
-            rec = sources.read_memory(Path(p))
-            if rec is None:
+            recs = sources.read_memory(Path(p))
+            if recs is None:
                 continue
-            # A file whose frontmatter changed its key: drop the old row for this path.
-            for r in con.execute("SELECT rid, key FROM items WHERE source_path=? AND key<>?", (p, rec.key)).fetchall():
-                _delete(con, r["rid"]); removed += 1
-            texts[rec.key] = rec.embed_text
-            if _upsert(con, rec, now)[1]:
-                changed_keys.append(rec.key)
+            keys, n = _upsert_file(con, p, recs, now, texts)
+            changed_keys += keys
+            removed += n
         for p in gone:
             if p == ledger:
                 continue
@@ -154,7 +188,7 @@ def run(full: bool = False, records: list | None = None, con=None, deadline: flo
                         [(p, *state[p]) for p in changed])
         db.set_meta(con, "signature", sources.signature(state))
 
-    total = con.execute("SELECT COUNT(*) c FROM items").fetchone()["c"]
+    total = con.execute("SELECT COUNT(*) c FROM items WHERE section=1").fetchone()["c"]   # lessons and files
     db.set_meta(con, "last_index", now)
     db.set_meta(con, "total", total)
     con.commit()   # text and keyword index are durable before any embedding starts

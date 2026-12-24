@@ -47,6 +47,9 @@ LESSON_BOOST   = 1.01    # a tie-breaker, worth about half a rank: a lesson goes
 AGE_FLOOR      = 0.96    # the most that age can cost an item, however old: about two and a half ranks
 MAX_INJECT     = 3
 MAX_INJECT_CHARS = 1800
+SECTION_MAX_CHARS = 700  # a memory file longer than this is indexed as several sections, each a row of its own
+MAX_SECTIONS_PER_FILE = 1  # of one file in a recall. Two put fewer distinct sources in a recall than no sections at all
+                           # (36 against 38 over 24 queries on a real store); one gave 44. Another section comes on a later prompt
 RECALL_ITEM_CHARS = 700  # the most of one item's text a recall shows; a longer one is cut to the part that matched
 RECALL_HEAD_CHARS = 120  # of a longer item's first line, kept in front of a part that is not its start
 SESSION_START_MAX_CHARS = 6000  # hard cap on rules injected at session start; the rest are recalled per prompt

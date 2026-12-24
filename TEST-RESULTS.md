@@ -47,6 +47,8 @@ The numbers need no Ollama: `eval/quality/vectors.bin` holds the vectors `nomic-
 | | Expected items injected, paraphrased prompts | 62% | ≥ 61% |
 | | Expected items injected, an outdated twin in the store | 100% | 100% |
 | | Mean reciprocal rank of the first expected item, before the gate | 0.88 | ≥ 0.87 |
+| | Long memories (added 2026-12-24): the first hit is the section holding the answer | 17 of 18 | ≥ 94% |
+| | Long memories: the injected text contains the answer (13 of 18 with one row per file, as before 1.3.8) | 17 of 18 | ≥ 94% |
 | Accuracy | Injected items that were expected or an accepted neighbor | 63% | ≥ 62% |
 | | Irrelevant prompts that got an injection | 1 of 10 | ≤ 10% |
 | | Retired or superseded items served | 0 | 0 |

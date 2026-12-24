@@ -54,6 +54,30 @@ Rules that hold in every upgrade:
 
 ---
 
+## [1.3.11] — 2026-12-24
+
+Three follow-ups to section indexing: one long file can no longer crowd others out of a search, a file name can no longer look like a section, and the scorecard measures sectioned recall. 279 tests.
+
+### Fixed
+- **A long file could fill a search before other files were looked at.** Search read the best 20 rows by meaning and by keyword, and every section of a file carries the file's description, so a 30-section file matching one word took all 20 keyword places. Search now reads up to 160 rows in one query and stops at the row that brings the 20th file. When the first 20 rows are 20 files, the result is as before. Cost at 37,680 rows: search 59 to 66 ms. A file with more than about 140 matching sections can still crowd the list. (#49, closes #48)
+- **A file named like a section** (`plan#2.md`) shared an index key with section 2 of `plan.md`, and each overwrote the other. Section keys are now `memory:<stem>/<n>`; "/" cannot be in a file name.
+
+### Added
+- **Two gated scorecard metrics on long memories** (`eval/quality/`): `recall.section_first`, the first hit is the section holding the answer, and `recall.section_shown`, the injected text contains the answer. Both 17 of 18, gated at 0.94. With one row per file, as before 1.3.8, the injected text contained the answer for 13 of 18.
+
+### Upgrade to 1.3.11
+
+From 1.3.10.
+
+| Surface | Steps |
+|---|---|
+| Claude Code | Nothing beyond the pull. The index format changed again, so the next session start rebuilds it from the files |
+| Claude Desktop, Grok Bot | Pull, then restart the `mem-fusion` server. The first call rebuilds the index |
+
+Long memory files count as changed for self-reflection once more, because their section keys changed. With `MFL_REFLECT=auto`, a store with five or more long files starts one run at the next session end.
+
+Check: `mfl/__init__.py` holds 1.3.11. `mfl stats` shows `memories_live` as before and `missing_vectors` 0 once embedding has finished. The test suite reports 279 tests, all passing.
+
 ## [1.3.10] — 2026-12-24
 
 The README says where mem-fusion works: Claude Code, Claude Desktop and Grok Bot. Documentation only. 276 tests.

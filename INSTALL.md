@@ -436,9 +436,9 @@ chmod +x /workspace/ollama/ensure-ollama.sh
 
 The first TCP check returns at once when Ollama is already up. The `flock` wait, then a second check under the lock, keeps two MCP starts from launching two daemons. After a start, the script waits up to 4 seconds in 0.2 second steps for port 11434.
 
-**Venv hook.** Put the hook in the venv's `site-packages`, which git does not track. Use a `.pth` file whose only line is an `import`. The hook has to be a `.pth` file: under `python -I`, the system `/usr/lib/python3.X/sitecustomize.py` is earlier on `sys.path` and shadows a venv `sitecustomize.py`. A `.pth` `import` line still runs under `-I`.
+**Venv hook.** Put the hook in the venv's `site-packages`, which git does not track. Use a `.pth` file whose only line is an `import`. The hook has to be a `.pth` file: the system `/usr/lib/python3.X/sitecustomize.py` is earlier on `sys.path` than the venv, with or without `-I`, and shadows a venv `sitecustomize.py`. A `.pth` `import` line runs, also under `python -I`, which is how the server is started.
 
-The hook runs only for `mfl mcp`: `sys.argv[0]` is `mfl` or ends in `/bin/mfl`, and `sys.argv[1]` is `mcp`. It calls the launcher with stdin, stdout and stderr closed, a 6 second timeout, and `check=False`, and it swallows every exception, so a failed start never breaks `mfl mcp`.
+The hook runs only for `mfl mcp`: `sys.argv[0]` is `mfl` or ends in `/bin/mfl`, and `sys.argv[1]` is `mcp`. A server started with a relative path (`python -I bin/mfl mcp` from inside the checkout) is not matched; the entry in G3 uses the full path, which is. It calls the launcher with stdin, stdout and stderr closed, a 6 second timeout, and `check=False`, and it swallows every exception, so a failed start never breaks `mfl mcp`.
 
 ```bash
 PYVER=$(/workspace/mem-fusion/.venv/bin/python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')

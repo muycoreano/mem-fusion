@@ -54,6 +54,25 @@ Rules that hold in every upgrade:
 
 ---
 
+## [1.3.12] — 2026-12-26
+
+Grok Bot: how to keep an optional Ollama running across restarts. Documentation only. 279 tests.
+
+### Added
+- `INSTALL.md` G5a, "Optional: keep Ollama running across restarts". A Grok Bot computer has no systemd, so `ollama serve` does not come back after a restart and recall falls back to keywords. The section keeps Ollama under `/workspace/ollama`, adds a launcher that starts it only when nothing listens on port 11434, and a `.pth` hook in the venv that runs the launcher when `mfl mcp` starts. Both stay outside the tracked checkout, and `mfl` itself still does not start Ollama. It also describes an optional daily health-check routine. Reported working across a real restart of a Grok Bot computer on 2026-12-26; this project checked the hook's behaviour on macOS and did not run the launcher. (#50)
+- G1, G4, G6, G7, G8, G9 and "Limits today" point to G5a; `docs/design/grok-bot.md` §9 notes it.
+
+### Upgrade to 1.3.12
+
+From 1.3.11.
+
+| Surface | Steps |
+|---|---|
+| Claude Code, Claude Desktop | Nothing beyond the pull |
+| Grok Bot | Nothing beyond the pull. Optional, and only where Ollama is installed on the bot's computer: `User:` follow G5a in `INSTALL.md` to add the launcher and the venv hook, and create the health-check routine if wanted |
+
+Check: `mfl/__init__.py` holds 1.3.12.
+
 ## [1.3.11] — 2026-12-24
 
 Three follow-ups to section indexing: one long file can no longer crowd others out of a search, a file name can no longer look like a section, and the scorecard measures sectioned recall. 279 tests.

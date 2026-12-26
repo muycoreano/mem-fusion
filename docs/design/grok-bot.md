@@ -169,7 +169,7 @@ In Claude Code recall runs in a hook, before the model sees the prompt and witho
 
 On the home store with the embedding server unreachable, a loose phrasing ("you are being too wordy") returned nothing and a reworded one returned matches. How much recall the three searches recover has not been measured on the bot.
 
-Ollama stays optional there: with it, recall is the same hybrid as at home.
+Ollama stays optional there: with it, recall is the same hybrid as at home. Starting it from `mfl` stayed out of scope after #35. On a computer with no systemd, [INSTALL.md, G5a](../../INSTALL.md#grok-bot) describes an optional launcher and a venv `.pth` hook, both outside the tracked checkout, that start a local Ollama when `mfl mcp` starts.
 
 Limits: a note that shares no word with any of the three phrasings is missed, and the rule costs three tool calls where one would do.
 

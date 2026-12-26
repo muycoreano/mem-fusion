@@ -54,6 +54,24 @@ Rules that hold in every upgrade:
 
 ---
 
+## [1.3.13] — 2026-12-26
+
+Self-reflection reports lessons that nothing reads. 279 tests.
+
+### Added
+- **The self-reflection digest counts unread lessons** (`skills/mem-fusion/scripts/digest.py`): `lessons_unread`, with each case in `ledger_findings`. A lesson block under any heading other than "## Lessons", or one that reuses an id, is skipped by the audit and by the index without a warning, so it is never recalled. This happens when a session appends a lesson at the end of a ledger whose last section is the review log. The reflection guide says to keep "## Lessons" as the ledger's last section.
+
+### Upgrade to 1.3.13
+
+From 1.3.12.
+
+| Surface | Steps |
+|---|---|
+| Claude Code | Nothing beyond the pull. If your ledger's last section is not "## Lessons", move the review log above it, so that a lesson added at the end of the file is read |
+| Claude Desktop, Grok Bot | Nothing beyond the pull; self-reflection does not run there |
+
+Check: `mfl/__init__.py` holds 1.3.13. `python3 -I skills/mem-fusion/scripts/digest.py 24` prints `lessons_unread`.
+
 ## [1.3.12] — 2026-12-26
 
 Grok Bot: how to keep an optional Ollama running across restarts. Documentation only. 279 tests.

@@ -7,7 +7,8 @@ Prints JSON:
 - metrics: fixed numbers, comparable day to day (prompts typed by the user, corrections, long replies, tool
   errors, memory audit errors and warnings, recurring lessons, and `memories_appended`: memory files
   with a dated section newer than their own as_of, where a stale summary may overrule a later note;
-  `memories_changed`: memory files written in the window);
+  `memories_changed`: memory files written in the window; `lessons_unread`: ledger lessons outside the
+  Lessons section or with a reused id, which the audit and the index skip without a word);
 - memory_store: every memory folder with its audit summary, its findings and `changed` (the files
   written in the window: grep the store for the old value of each fact they changed), and the
   paths of the lessons ledger, CLAUDE.md and the installed skills;
@@ -234,4 +235,24 @@ for d in sorted(root.glob("*/memory")):
                                               and (first or not l.strip().startswith("lessons.md"))][:40]
                                  + [f"{n}: a section dated {x} is newer than the file's as_of; fold it into the "
                                     f"current-state text and correct the lines it overrules" for n, x in appended]})
+# Lessons the audit and the index never read: a `### L-` block under any `## ` heading other
+# than Lessons (a session appending at the end of the file lands below a trailing Review log),
+# and an id used twice. Both are silent: the lesson exists in the file but is never recalled.
+_LHEAD = re.compile(r"^###\s+(L-\d+)\b")
+store["ledger_findings"], seen_ids, section = [], set(), ""
+try:
+    ledger_lines = Path(store["ledger"]).read_text(errors="replace").splitlines()
+except OSError:
+    ledger_lines = []
+for n, l in enumerate(ledger_lines, 1):
+    if l.startswith("## "):
+        section = l[3:].strip().lower()
+    elif (h := _LHEAD.match(l)):
+        if not section.startswith("lessons"):
+            store["ledger_findings"].append(f"line {n}: {h.group(1)} sits under '## {section}', so it is never "
+                                            f"read; move it under '## Lessons'")
+        if h.group(1) in seen_ids:
+            store["ledger_findings"].append(f"line {n}: {h.group(1)} is used twice; give the later one the next id")
+        seen_ids.add(h.group(1))
+m["lessons_unread"] = len(store["ledger_findings"])
 print(json.dumps({"window_hours": HOURS, "metrics": m, "memory_store": store, "sessions": sessions}, indent=1))

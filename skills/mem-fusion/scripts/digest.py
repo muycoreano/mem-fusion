@@ -8,7 +8,10 @@ Prints JSON:
   errors, memory audit errors and warnings, recurring lessons, and `memories_appended`: memory files
   with a dated section newer than their own as_of, where a stale summary may overrule a later note;
   `memories_changed`: memory files written in the window; `lessons_unread`: ledger lessons outside the
-  Lessons section or with a reused id, which the audit and the index skip without a word);
+  Lessons section or with a reused id, which the audit and the index skip without a word;
+  `lines_lost_at_install`: lines in the last install's backup that the live files no longer hold,
+  listed under memory_store as `lost_at_install`; the backup is looked for in SR_HOME,
+  or in the current folder when that is the working folder);
 - memory_store: every memory folder with its audit summary, its findings and `changed` (the files
   written in the window: grep the store for the old value of each fact they changed), and the
   paths of the lessons ledger, CLAUDE.md and the installed skills;
@@ -24,7 +27,7 @@ Prints JSON:
   so it is left out of the reply-length metrics and counted in `turns_open`.
 Text is trimmed; nothing is written anywhere.
 """
-import calendar, json, sys, time
+import calendar, json, os, sys, time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]          # skills/mem-fusion/scripts -> repo
@@ -35,7 +38,8 @@ except Exception:                       # mem-fusion missing: no correction flag
     detect, clean_user_text = (lambda t: []), (lambda t: t)
 import re, subprocess
 # Phrasings the hook detector leaves out; a digest can afford a wider net than a live hook.
-_EXTRA = re.compile(r"\b(we|you) (don'?t|do not) need\b|\byou need to\b|\bthat'?s not what i\b", re.I)
+_EXTRA = re.compile(r"\b(we|you) (don'?t|do not) need\b|\byou need to\b|\bthat'?s not what i\b"
+                    r"|\bincorrect(ly)?\b|\b(doesn'?t|does not) make (any )?sense\b|\bredo (it|this|that|the)\b", re.I)
 # Prompts that mean work was reported done but not seen working: the user asking
 # whether something was run or made, or reporting that a delivered item doesn't work.
 _UNVERIFIED = re.compile(r"\bdid you (ever|even|actually)\b"
@@ -255,4 +259,28 @@ for n, l in enumerate(ledger_lines, 1):
             store["ledger_findings"].append(f"line {n}: {h.group(1)} is used twice; give the later one the next id")
         seen_ids.add(h.group(1))
 m["lessons_unread"] = len(store["ledger_findings"])
+# Text the last install may have erased. The runner backs up each live file just before it
+# replaces it, so a heading, bold paragraph, bullet or table row that is in the newest backup
+# and not in the live file was dropped either on purpose (the run rewrote it) or because a
+# session saved it after the stage was copied. Only a reader can tell which: list them.
+# The working folder is SR_HOME, else the current folder when it is one, else the default.
+_here = Path.cwd()
+SR_HOME = Path(os.environ.get("SR_HOME") or (_here if (_here / "PROMPT.md").exists() and (_here / "logs").is_dir()
+                                             else Path.home() / ".local/share/mem-fusion/self-reflection"))
+squash = lambda s: " ".join(s.split())
+lost, backups = [], sorted((p for p in SR_HOME.glob("logs/backup-*") if p.is_dir()), key=lambda p: p.stat().st_mtime)
+if backups:
+    for b in sorted(backups[-1].rglob("*.md")):
+        live = Path("/") / b.relative_to(backups[-1])
+        try:
+            now, before = squash(live.read_text(errors="replace")), b.read_text(errors="replace")
+        except OSError:
+            continue
+        gone = [cut(squash(l), 160) for l in before.splitlines()
+                if l.startswith(("#", "**", "- ", "|")) and squash(l)[:50] not in now]
+        m["lines_lost_at_install"] = m.get("lines_lost_at_install", 0) + len(gone)
+        if gone:
+            lost.append({"file": str(live), "missing": len(gone), "lines": gone[:12]})
+m.setdefault("lines_lost_at_install", 0)
+store["lost_at_install"] = {"backup": str(backups[-1]) if backups else "", "files": lost}
 print(json.dumps({"window_hours": HOURS, "metrics": m, "memory_store": store, "sessions": sessions}, indent=1))

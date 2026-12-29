@@ -101,6 +101,7 @@ By hand, always:
 ## Boundaries
 
 - The run changes only the staged files, its own log and prompt, and any paths named in `SR_EDIT`. It never changes settings, hooks or the scripts that grant its permissions. It never sends, publishes or messages anything except where `PROMPT.md` says to publish the log.
+- A fault the run finds but may not fix (a script, a setting) needs an owner, or it stays broken while each run records it again. A note inside a long memory is not enough: a session that is already open never rereads it. Put it on that memory's line in MEMORY.md, marked as an open fault with where the fix is described, and name it in the notification line on every run until it is closed. Then remove the marker.
 - Memories and lessons are retired, never deleted.
 - The log describes behavior only: no secrets, account details, amounts or personal data.
 - When a reflection conflicts with what the user said, the user wins. Record the conflict instead of resolving it quietly.

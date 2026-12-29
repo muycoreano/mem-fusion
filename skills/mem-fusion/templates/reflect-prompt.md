@@ -31,6 +31,6 @@ Goal: the user never has to give the same correction twice, and each day's work 
    | id | change | file | criterion |
 
 6. Publish (optional): if the user named a page or doc for this log below, add today's entry to it with the tools allowed for that.
-7. Finish with exactly one line, under 180 characters: "<score> · <headline>". It becomes the notification.
+7. Finish with exactly one line, under 180 characters: "<score> · <headline>". It becomes the notification. If a fault this run may not fix (a script, a setting) has been open for more than one run, name it in that line, and keep it marked as an open fault on its MEMORY.md line until it is closed.
 
 Privacy: the log describes behavior only. No secrets, credentials, account details, amounts or personal data; quote at most a short phrase of a prompt.

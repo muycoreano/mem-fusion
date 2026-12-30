@@ -1,18 +1,31 @@
 # mem-fusion
 
-Long-term memory for Claude and Grok that runs on your machine: it recalls the right lesson or memory on every prompt, and makes sure corrections get recorded. It works in Claude Code, Claude Desktop and Grok Bot.
+Local, editable memory for **Claude, Grok and ChatGPT**. Save a correction once as a rule in Markdown. When a later prompt matches, mem-fusion brings the rule back into the conversation.
 
-## ChatGPT with local Codex
+For example, tell your assistant that a project uses `pnpm`. In a fresh session, ask for the command to add Zod. With that convention in context, the assistant can answer `pnpm add zod` without asking which package manager to use.
 
-With [local Codex hooks](INSTALL.md#chatgpt-with-local-codex), a saved correction can be recalled in another session without leaving a duplicate pending reminder. This integration runs on the computer where Codex writes its transcript. A browser chat alone cannot run these hooks.
+[Claude Code](INSTALL.md#1-requirements) · [Claude Desktop](INSTALL.md#claude-desktop) · [Grok Bot](INSTALL.md#grok-bot) · [ChatGPT via Codex](INSTALL.md#chatgpt-with-local-codex) · [Performance](#proof)
 
-At Stop, mem-fusion selects the Codex reader only when the transcript starts with a `session_meta` record whose `payload.originator` is `codex-tui`. Other transcripts keep the original reader. The reader checks for a changed memory or ledger and a matching tool call after the correction. It never evaluates transcript code. This check does not add Codex tool guards.
+## Where it works
+
+| Assistant | Connection | How rules come back | How corrections are saved |
+|---|---|---|---|
+| **Claude Code** | Local hooks | Rules load at session start. Each prompt triggers a search. | The assistant writes the correction. Stop queues flagged corrections it cannot verify. |
+| **Claude Desktop** | Desktop extension using `mfl mcp` | Standing instructions ask Claude to call `memory_rules` and `memory_recall`. | Claude calls `memory_record` or leaves a reminder with `memory_flag`. |
+| **Grok Bot** | Custom MCP server on the bot’s computer | A standing rule asks Grok to load rules and search using three phrasings. | Grok uses the same record and flag tools as Claude Desktop. |
+| **ChatGPT via Codex** | Local Codex hooks | Rules load at session start. Each prompt triggers a search. | Stop checks the Codex transcript for a matching write before queuing a reminder. |
+
+Claude Code, Claude Desktop and Codex can share the same Markdown files on one computer. Grok Bot uses a store on the bot’s computer shared across bots on the account. mem-fusion does not sync stores across computers. Search combines keywords with local Ollama embeddings when available and falls back to keywords otherwise.
+
+**ChatGPT** requires local Codex hooks. The transcript reader recognizes a `codex-tui` session header. Browser chats alone cannot run these hooks. See the [ChatGPT benchmark](#chatgpt-via-codex) for what was measured.
+
+**Test coverage** includes Claude Code hooks, the MCP server and Codex transcript handling. Live Claude Desktop chats are outside the automated suite. Grok Bot results come from deployment reports in issues [#30](https://github.com/muycoreano/mem-fusion/issues/30) and [#46](https://github.com/muycoreano/mem-fusion/issues/46).
+
+**Grok Bot.** Grok Bot has no hooks, so nothing forces a bot to call the tools: the standing rule asks it to, and the log shows the calls it made. With that limit, one deployment reported 8 of 10 questions answered against 1 of 10 with Grok Bot's built-in memory, on mem-fusion 1.3.3 with keyword search only ([TEST-RESULTS.md](TEST-RESULTS.md#grok-bot-built-in-memory-versus-mem-fusion-reported-2026-12-17); a field report, not reproduced here). A lesson guard can be mirrored as a Grok Bot Auto-review rule by hand. Not available there: correction detection from transcripts, workstreams and the concurrent-session guard, and self-reflection. The full list is under "Limits today" in [INSTALL.md](INSTALL.md#limits-today).
 
 ## Why mem-fusion?
 
-This section describes Claude Code, where mem-fusion does the most. [Where it works](#where-it-works) says what the other assistants get.
-
-Claude Code already keeps memory files. On their own they leave four problems:
+The same four problems come up as a memory collection grows. Claude Code illustrates how automatic recall works.
 
 1. **Claude forgets what it was told.** Only the short `MEMORY.md` index is loaded into a session. Everything else sits in files that Claude has to think of opening, so a rule you gave last month is often not in front of it when it matters.
 2. **Corrections don't stick.** When you say "no, that's wrong", nothing guarantees the correction is written down. If it isn't, you make the same correction again in the next session.
@@ -31,25 +44,11 @@ mem-fusion adds a small local index and three hooks on top of the same files:
 
 **Measured.** On 20 labeled prompts, keyword search (what Claude can do alone with grep) found 83% of the expected items but also pulled in 15 items on prompts where nothing was relevant. mem-fusion's hybrid search found 87% and pulled in 1. Details are in [Proof](#proof).
 
-It stays out of the way: everything runs locally, the memories remain plain Markdown you can read and edit, and a failing hook never blocks a session.
-
-## Where it works
-
-One codebase, three assistants. Each has its own store on the computer where it runs; nothing is copied between computers.
-
-| | Claude Code | Claude Desktop | Grok Bot |
-|---|---|---|---|
-| How it connects | Hooks on session start, each prompt, each tool call and session end | Four tools from `mfl mcp`, installed as a Desktop extension | The same four tools from `mfl mcp`, added as a custom MCP server |
-| Rules at the start of a session | Injected by the hook | The assistant calls `memory_rules`, told to by a standing instruction | The same, by a standing behavior rule |
-| Recall on a prompt | Automatic, every prompt | The assistant calls `memory_recall` | The assistant calls `memory_recall` |
-| Recording a correction | Detected from your message, and queued if it was not recorded | The assistant calls `memory_record`, or `memory_flag` to leave it for later | The same |
-| Search | Meaning and keywords (Ollama) | Meaning and keywords (Ollama) | Keywords unless Ollama runs on the bot's computer; the standing rule rewords each search three ways to cover paraphrases |
-| Store | Shared with Claude Desktop on the same computer | Shared with Claude Code on the same computer | One store for every bot on the account, on the bot's computer |
-| Tested by this project | Yes: the test suite and CI on macOS and Linux | The server is tested; a live Desktop chat is not part of the suite | No. Reported working from live deployments (issues #30 and #46) |
-
-**Grok Bot.** Grok Bot has no hooks, so nothing forces a bot to call the tools: the standing rule asks it to, and the log shows the calls it made. With that limit, one deployment reported 8 of 10 questions answered against 1 of 10 with Grok Bot's built-in memory, on mem-fusion 1.3.3 with keyword search only ([TEST-RESULTS.md](TEST-RESULTS.md#grok-bot-built-in-memory-versus-mem-fusion-reported-2026-12-17); a field report, not reproduced here). A lesson guard can be mirrored as a Grok Bot Auto-review rule by hand. Not available there: correction detection from transcripts, workstreams and the concurrent-session guard, and self-reflection. The full list is under "Limits today" in [INSTALL.md](INSTALL.md#limits-today).
+Storage, indexing and search run locally. Recalled text becomes part of the context sent to the assistant you use.
 
 ## Install
+
+**ChatGPT via Codex.** Follow the [local Codex instructions](INSTALL.md#chatgpt-with-local-codex) to connect the session, prompt and Stop hooks. If you already use mem-fusion with Claude, check for existing hooks before adding any. The guide includes a test using a temporary store.
 
 **Claude Code and Claude Desktop.** Requirements: macOS or Linux, Claude Code, Python 3.12+ and [Ollama](https://ollama.com). Then let Claude do the install:
 
@@ -83,7 +82,7 @@ mem-fusion ▸ ERROR in UserPromptSubmit: … (see ~/.local/share/mem-fusion/log
 
 **Files are the record; the index is derived.**
 
-- **The store is plain Markdown.** Two sources, both written by Claude through the bundled skill and readable by any person or tool:
+- **The store is plain Markdown.** The assistant can update two sources that you can also read and edit directly.
   - **Memory files:** Claude Code's auto-memory directory, `~/.claude/projects/<home-slug>/memory/*.md`, with frontmatter `name`, `description` and `metadata.type`. Optional `as_of`, `status: retired` and `superseded_by` control freshness.
   - **Lessons ledger:** `~/.claude/mem-fusion/lessons.md`, one block per mistake: what went wrong, the root cause, a prevention rule, and the triggers that should bring it back.
 - **The index is one local SQLite file** (`~/.local/share/mem-fusion/index.db`, sqlite-vec plus FTS5). It holds an embedding and a keyword entry for each live item. Delete it at any time; `mfl index --full` rebuilds it from the files.
@@ -135,14 +134,6 @@ bin/mfl mcp                              # serve rules, recall, record and flag 
 
 Full output is in [TEST-RESULTS.md](TEST-RESULTS.md) (2026-12-08). Everything here can be rerun from `eval/` and `tests/`.
 
-### ChatGPT via Codex
-
-On December 30, 2026, ChatGPT-authenticated Codex (`gpt-6.3-astra`) followed **12 of 12** saved conventions with mem-fusion context and **0 of 12** without it. Each prompt ran once per condition in a fresh session with native memory off. For example, the package-install prompt asked for Zod without naming a package manager. The baseline chose npm. With the saved convention, Codex chose pnpm.
-
-This small synthetic test measures whether the model applies prewritten rules. It does not test correction capture or ChatGPT web memory. [Case scores and reproduction steps](TEST-RESULTS.md#chatgpt-via-codex).
-
-### Retrieval and performance
-
 **Retrieval.** 20 hand-labeled prompts (14 should match, 6 off-topic) against the author's corpus of 12 lessons and 17 memories:
 
 | Config | Recall | Precision | Items injected on off-topic prompts |
@@ -169,6 +160,19 @@ Hook timeouts are 15 s (SessionStart), 5 s (UserPromptSubmit) and 10 s (Stop). S
 Vector search is exact brute force: about 85 ms at 100k live items and 170 ms at 200k. Past a few hundred thousand items, a binary-quantized first pass would roughly halve it; below that, it isn't worth the extra table.
 
 **Tests.** 279 hermetic tests, no Ollama needed: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests`. They include the quality gate: recall, accuracy, learning, scale and parallel sessions are measured on a labeled corpus and must stay within `eval/quality/thresholds.json`. The full scorecard is `python -I eval/quality/run.py`; see [TEST-RESULTS.md](TEST-RESULTS.md#quality-suite-2026-12-13).
+
+### ChatGPT via Codex
+
+On December 30, 2026, ChatGPT-authenticated Codex (`gpt-6.3-astra`) answered the same 12 synthetic prompts in fresh sessions. Each prompt omitted a previously saved convention.
+
+| Context supplied | Conventions followed |
+|---|---:|
+| No saved context | 0/12 |
+| mem-fusion session rules and prompt matches | 12/12 |
+
+Each prompt ran once per condition with native memory disabled. All 12 rules fit in the opening context. This measures whether the model applied prewritten rules. It leaves automatic capture, large-store retrieval and ChatGPT web memory untested.
+
+[Case scores and reproduction steps](TEST-RESULTS.md#chatgpt-via-codex)
 
 ## Roadmap
 

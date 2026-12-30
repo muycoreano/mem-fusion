@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 import unittest
 from pathlib import Path
 
@@ -74,6 +75,38 @@ class TestCorrectionLifecycle(E2E):
 
         _, ctx = self.hook("SessionStart", {"session_id": "three"})
         self.assertIn("- L-0001 [deploy]", ctx)
+
+    def test_codex_wrapper_records_and_recalls_without_pending(self):
+        self.hook("UserPromptSubmit", {"session_id": "one", "prompt": "no, that's wrong: check migrations"})
+        self.s.lessons = [ROLLBACK]
+        self.s.write_ledger()
+        path = self.s.root / "codex.jsonl"
+        stamp = datetime.now(timezone.utc).isoformat()
+        cmd = f"echo example >> {self.s.ledger_path}"
+        payload = {"type": "custom_tool_call", "name": "exec", "status": "completed",
+                   "input": "await tools.exec_command(" + json.dumps({"cmd": cmd}) + ")"}
+        path.write_text(json.dumps({"timestamp": stamp, "type": "response_item", "payload": payload}))
+        status, _ = self.hook("Stop", {"session_id": "one", "transcript_path": str(path)})
+        self.assertIn("1 correction(s) recorded", status)
+        self.assertEqual(self.mfl("pending").stdout.strip(), "")
+        _, ctx = self.hook("UserPromptSubmit", {"session_id": "two", "prompt": ROLLBACK_PROMPT})
+        self.assertIn('<lesson id="L-0001"', ctx)
+
+    def test_codex_calls_ignore_output_failed_calls_and_malformed_arguments(self):
+        from mfl.hooks import _own_calls
+
+        path = self.s.root / "codex.jsonl"
+        cmd = "echo example >> lessons.md"
+        call = {"type": "function_call", "name": "exec_command", "arguments": json.dumps({"cmd": cmd})}
+        rows = [dict(call, arguments="{"), dict(call, status="failed"),
+                {"type": "function_call_output", "output": json.dumps(call)},
+                {"type": "custom_tool_call", "name": "exec", "input": "text('lessons.md')"},
+                call, {"type": "custom_tool_call", "name": "apply_patch",
+                       "input": "*** Begin Patch\n*** Update File: lessons.md\n*** End Patch"}]
+        path.write_text("\n".join(json.dumps({"timestamp": "2026-01-01T00:00:00Z",
+                                             "type": "response_item", "payload": row}) for row in rows))
+        self.assertEqual([(name, args) for _, name, args in _own_calls(path)],
+                         [("Bash", {"command": cmd}), ("Edit", {"file_path": "lessons.md"})])
 
     def test_unrecorded_correction_is_queued_shown_and_resolved(self):
         self.hook("UserPromptSubmit", {"session_id": "one", "prompt": "you keep rounding the totals, stop doing that"})

@@ -7,6 +7,7 @@ import os
 import hashlib
 import json
 import logging
+import re
 import logging.handlers
 import subprocess
 import sys
@@ -78,6 +79,33 @@ def _save_state(sid: str, st: dict) -> None:
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 
 
+def _codex_calls(payload):
+    """Normalize Codex response items without executing wrapper code or reading tool output."""
+    if not isinstance(payload, dict) or payload.get("status") not in (None, "completed"):
+        return
+    name = payload.get("name")
+    if payload.get("type") == "function_call":
+        args = payload.get("arguments")
+        if isinstance(args, str):
+            args = json.loads(args)
+        if not isinstance(args, dict):
+            return
+        if name == "exec_command" and isinstance(args.get("cmd"), str):
+            yield "Bash", {"command": args["cmd"]}
+        elif isinstance(name, str) and name.endswith("memory_record"):
+            yield name, args
+    elif payload.get("type") == "custom_tool_call":
+        code = payload.get("input")
+        if not isinstance(code, str):
+            return
+        if name == "exec" and re.search(r"\btools\.(?:exec_command|apply_patch)\s*\(", code):
+            # The wrapper contains JavaScript, so use the same path evidence as shell scripts.
+            yield "Bash", {"command": code}
+        elif name == "apply_patch":
+            for path in re.findall(r"^\*\*\* (?:Add File|Update File|Move to): (.+)$", code, re.M):
+                yield "Edit", {"file_path": path}
+
+
 def _own_calls(transcript: str | None) -> list[tuple[float, str, dict]]:
     """The session's tool calls from its transcript: [(time, tool name, input)]. Never raises.
 
@@ -88,11 +116,15 @@ def _own_calls(transcript: str | None) -> list[tuple[float, str, dict]]:
     try:
         with open(transcript, encoding="utf-8", errors="replace") as f:
             for line in f:
-                if '"tool_use"' not in line:
+                if not any(tag in line for tag in ('"tool_use"', '"function_call"', '"custom_tool_call"')):
                     continue
                 try:
                     d = json.loads(line)
                     at = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
+                    if d.get("type") == "response_item":
+                        for name, args in _codex_calls(d.get("payload")):
+                            out.append((at, name, args))
+                        continue
                     for b in d["message"]["content"]:
                         if b.get("type") == "tool_use" and isinstance(b.get("input"), dict):
                             out.append((at, str(b.get("name")), b["input"]))

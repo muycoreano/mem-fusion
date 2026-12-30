@@ -2,12 +2,13 @@
 
 What has shipped and what is planned. Every merge to `main` is a release with its own number, so nothing waits on `main` without one. This file is corrected at every release: the release gets a row with its date, its item leaves the plan, and anything the build showed to be wrong is fixed here. `CHANGELOG.md` has the detail of each release and the steps to upgrade to it.
 
-Last updated: 2026-12-30, at release 1.3.14.
+Last updated: 2026-12-30, at release 1.3.15.
 
 ## Releases
 
 | Version | Released | What it was |
 |---|---|---|
+| 1.3.15 | 2026-12-30 | ChatGPT support through local Codex hooks, correction tracking by write destination and a paired benchmark on 12 synthetic prompts (#54) |
 | 1.3.14 | 2026-12-30 | Self-reflection lists lines its last install erased and keeps naming a fault it may not fix; design note for Claude Code's cloud memory (`docs/design/cloud-memory.md`). Nothing built from the design |
 | 1.3.13 | 2026-12-26 | Self-reflection's digest counts lessons that the audit and the index never read (wrong section of the ledger, or a reused id) |
 | 1.3.12 | 2026-12-26 | Grok Bot: optional steps that keep Ollama running across restarts of a computer with no systemd (`INSTALL.md` G5a). Documentation only |

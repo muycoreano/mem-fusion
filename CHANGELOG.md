@@ -30,7 +30,7 @@ Paths below are the standard install's: the checkout is `~/code/mem-fusion` and 
 
 3. **Read this file again from the new checkout**, then list every version above the one you read in step 1. Tell the user the two version numbers and which steps will need them, before running any.
 
-4. **Run each of those versions' "Upgrade to" sections, oldest first.** Do not skip a version. Use the rows for your surface (Claude Code, Claude Desktop, Grok Bot) and ignore the others. If a step fails, stop and report it; do not go on to the next version.
+4. **Run each of those versions' "Upgrade to" sections, oldest first.** Do not skip a version. Use the rows for your surface (Claude Code, Claude Desktop, Grok Bot, ChatGPT via Codex) and ignore the others. If a step fails, stop and report it; do not go on to the next version.
 
 5. **A step marked `User:` is the user's.** It changes something only they may change: `settings.json` and hooks, a standing instruction, an installed extension, a scheduled job. Show the exact change and make it only after they say yes, or hand it to them when only they can do it.
 
@@ -54,15 +54,34 @@ Rules that hold in every upgrade:
 
 ---
 
-## Unreleased
+## [1.3.15] — 2026-12-30
 
-### ChatGPT with local Codex
+**ChatGPT support through local Codex.** Codex can share a Markdown store with Claude, recall saved rules and flag corrections that still need attention. This integration requires local hooks. It does not run in a ChatGPT browser chat. [PR #54](https://github.com/muycoreano/mem-fusion/pull/54) · 287 tests.
 
-**Fixed** — A saved lesson could reappear as an unresolved correction. Stop now checks the destination of Codex writes against changed files, including paths relative to the session directory. Reading a file that another session changed no longer counts as saving it. Only a `codex-tui` session header selects this reader.
+### Added
 
-**Added** — [Codex setup and troubleshooting](INSTALL.md#chatgpt-with-local-codex) and a [reproducible comparison](TEST-RESULTS.md#chatgpt-via-codex) using 12 synthetic prompts.
+- [Setup and troubleshooting for Codex](https://github.com/muycoreano/mem-fusion/blob/v1.3.15/INSTALL.md#chatgpt-with-local-codex), including how to connect to an existing store.
+- [Paired benchmark and reproduction steps](https://github.com/muycoreano/mem-fusion/blob/v1.3.15/TEST-RESULTS.md#chatgpt-via-codex). In one run, ChatGPT-authenticated Codex followed 12 of 12 synthetic conventions with mem-fusion context and 0 of 12 without it. All rules fit in the opening context. The comparison measures adherence to supplied rules.
 
-**Upgrade** — Once released, update the checkout using the procedure above. Existing Codex hooks need no changes. The current index remains valid.
+### Fixed
+
+- The Stop hook could queue a correction after Codex had already saved it. For transcripts with a `codex-tui` session header, Stop now matches write destinations to changed files. Reading a file another session changed or writing a similarly named backup leaves the reminder pending. A script that constructs a path dynamically can still leave an extra reminder.
+
+### Upgrade to 1.3.15
+
+From 1.3.14. No index rebuild or data migration is required.
+
+| Surface | Steps |
+|---|---|
+| ChatGPT via Codex, hooks already configured | Pull the release. Keep the existing hooks and store. |
+| Adding Codex to an existing store | After pulling, follow [Connect Codex](https://github.com/muycoreano/mem-fusion/blob/v1.3.15/INSTALL.md#connect-codex). User approval is required before changing hooks. |
+| Claude Code, Claude Desktop, Grok Bot | Nothing beyond the pull. |
+
+Check that `mfl/__init__.py` reports 1.3.15. From the checkout, run the isolated Codex tests with the project’s Python environment. All five should pass.
+
+```bash
+~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests -p test_e2e.py -k Codex
+```
 
 ## [1.3.14] — 2026-12-30
 

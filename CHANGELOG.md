@@ -54,6 +54,16 @@ Rules that hold in every upgrade:
 
 ---
 
+## Unreleased
+
+### ChatGPT with local Codex
+
+**Fixed** — A saved lesson could reappear as an unresolved correction. Stop now checks the destination of Codex writes against changed files, including paths relative to the session directory. Reading a file that another session changed no longer counts as saving it. Only a `codex-tui` session header selects this reader.
+
+**Added** — [Codex setup and troubleshooting](INSTALL.md#chatgpt-with-local-codex) and a [reproducible comparison](TEST-RESULTS.md#chatgpt-via-codex) using 12 synthetic prompts.
+
+**Upgrade** — Once released, update the checkout using the procedure above. Existing Codex hooks need no changes. The current index remains valid.
+
 ## [1.3.14] — 2026-12-30
 
 Self-reflection finds text that its own install erased, and names a fault it may not fix until it is closed. Design note for Claude Code's cloud memory. 279 tests.

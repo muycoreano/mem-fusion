@@ -35,7 +35,8 @@ TOPICS = ("deploy rollback migration cache latency queue retry timeout schema in
           "token rotation vault permission role dashboard metric alert incident onboarding handbook roster payroll").split()
 
 
-def build_store(base: Path, cases: list, extra: int, seed=7) -> dict:
+def write_store(base: Path, cases: list, extra: int, seed=7) -> dict:
+    """Write the synthetic files. Each runner controls its own indexing environment."""
     rnd = random.Random(seed)
     mem = base / "memory"; mem.mkdir(parents=True)
     entries = []
@@ -68,7 +69,12 @@ def build_store(base: Path, cases: list, extra: int, seed=7) -> dict:
     for x in ls:
         lesson(*x)
     (base / "lessons.md").write_text(f"# Lessons\n\nNext id: L-{n + 1:04d}\n\n" + "\n".join(blocks))
-    env = {"MFL_MEMORY_DIR": str(mem), "MFL_LESSONS": str(base / "lessons.md"), "MFL_DATA_DIR": str(base / "data"), "MFL_NO_REEXEC": "1"}
+    return {"MFL_MEMORY_DIR": str(mem), "MFL_LESSONS": str(base / "lessons.md"),
+            "MFL_DATA_DIR": str(base / "data"), "MFL_NO_REEXEC": "1"}
+
+
+def build_store(base: Path, cases: list, extra: int, seed=7) -> dict:
+    env = write_store(base, cases, extra, seed)
     r = subprocess.run([PY, "-I", str(ROOT / "bin/mfl"), "index", "--full", "--quiet"], env={**os.environ, **env},
                        capture_output=True, text=True)
     if r.returncode:

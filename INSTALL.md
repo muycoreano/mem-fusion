@@ -1,6 +1,6 @@
 # Installing mem-fusion
 
-About 5 minutes. Everything runs locally; nothing leaves the machine.
+The index and embeddings stay on the machine running mem-fusion. Recalled text goes to the assistant you connect.
 
 **Already installed? Do not follow this file.** Upgrades are done from [CHANGELOG.md](CHANGELOG.md): see [Upgrading](#upgrading) below.
 
@@ -8,7 +8,8 @@ About 5 minutes. Everything runs locally; nothing leaves the machine.
 
 If an assistant is doing the install, it first checks whether this is an install at all, then says which assistant it is:
 
-- **mem-fusion is already on this machine** (a checkout exists at `~/code/mem-fusion`, or at `/workspace/mem-fusion` on a Grok Bot computer): stop here and follow [Upgrading](#upgrading). Reinstalling over an existing install is never the way to get a newer version.
+- **mem-fusion is already on this machine** (a checkout exists at `~/code/mem-fusion`, or at `/workspace/mem-fusion` on a Grok Bot computer): follow [Upgrading](#upgrading) first. To add Codex to an existing store, continue with [Connect Codex](#connect-codex).
+- **ChatGPT with local Codex:** follow [ChatGPT with local Codex](#chatgpt-with-local-codex) below.
 - **Grok Bot:** follow [Grok Bot](#grok-bot) near the end of this file, and skip the standard install (Upgrading, steps 1 to 9, Claude Desktop, Troubleshooting and Uninstall).
 - **Claude Code, Claude Desktop or anything else:** follow the standard install below, starting at step 1, and skip the Grok Bot section.
 
@@ -159,6 +160,43 @@ $EDITOR .git/info/privacy-terms
 ```
 
 Any staged line that matches a term blocks the commit. The gate also blocks when no term list exists. Tests: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests` (hermetic, no Ollama needed).
+
+## ChatGPT with local Codex
+
+Use a local Codex client that sends a transcript path to the Stop hook. The Codex reader expects a first-line `session_meta` record with `payload.originator` set to `codex-tui`. This setup covers recall and correction tracking. Claude Code tool guards are outside its scope.
+
+### Prepare the store
+
+**Already using mem-fusion?** Keep your checkout, ledger and index. After [upgrading](#upgrading), go to [Connect Codex](#connect-codex).
+
+**First install?** Follow [steps 1 and 2](#1-requirements), substituting local Codex for Claude Code. Then create the default folders and copy the ledger template. The `.claude` paths are mem-fusion defaults and work without a Claude installation.
+
+```bash
+mkdir -p ~/.claude/mem-fusion "$HOME/.claude/projects/$(printf '%s' "$HOME" | tr / -)/memory"
+cp -n ~/code/mem-fusion/skills/mem-fusion/lessons.template.md ~/.claude/mem-fusion/lessons.md
+~/code/mem-fusion/bin/mfl index
+~/code/mem-fusion/bin/mfl stats
+```
+
+An empty store can show zero items. [Step 4](#4-sources) describes the file formats and custom paths.
+
+### Connect Codex
+
+1. If the skill is missing, link it once. Check any existing link before replacing it.
+
+   ```bash
+   mkdir -p ~/.agents/skills
+   ln -s ~/code/mem-fusion/skills/mem-fusion ~/.agents/skills/mem-fusion
+   ```
+
+2. Check `~/.codex/hooks.json` for existing mem-fusion entries. Merge only the missing `SessionStart`, `UserPromptSubmit` and `Stop` entries from [step 6](#6-hooks) into its `hooks` object. Use absolute paths to the virtual environment’s Python and the checkout’s `bin/mfl`. Keep other hooks and Claude settings unchanged.
+3. Start a new Codex session. Ask about a known rule, then check `bin/mfl pending` after saving a correction. For an isolated test, run the following from the checkout.
+
+```bash
+~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests -p test_e2e.py -k Codex
+```
+
+**If a saved correction still appears as pending**, check the transcript header and the write method. Stop looks for a changed file and a matching write after the correction. It recognizes patch destinations, shell redirection, `tee` and direct `memory_record` calls. It can also read simple literal commands and patches in Codex wrappers. Scripts that construct paths dynamically can leave a reminder even when the lesson was saved. Check the saved rule before resolving the reminder.
 
 ## Claude Desktop
 
@@ -614,5 +652,9 @@ rm -rf /workspace/ollama
 | First prompt of the day is slow (~0.7 s) | Ollama is loading the model. Later embeddings take about 90 ms; the model stays loaded for 24 h |
 
 ## Uninstall
+
+To disconnect Codex only, remove the mem-fusion commands from `~/.codex/hooks.json` and unlink `~/.agents/skills/mem-fusion` if it points to this checkout. Keep the shared checkout, data directory and Ollama model while any other client uses them.
+
+For a full uninstall, disconnect all clients first.
 
 Remove the mem-fusion extension in Claude Desktop (Settings > Extensions) and its text from Instructions for Claude, if you installed them. Remove the five `mfl hook` entries from `~/.claude/settings.json`, then `rm ~/.claude/skills/mem-fusion` (the one skill link), remove the self-reflection scheduled job if you made one, and `rm -rf ~/.local/share/mem-fusion ~/code/mem-fusion`. Optionally run `ollama rm nomic-embed-text`. Your memory files and your ledger (`~/.claude/mem-fusion/lessons.md`) are left in place; delete them only if you want your lessons gone.

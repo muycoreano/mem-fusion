@@ -1,4 +1,4 @@
-"""Claude Code hook handlers. Each takes the hook's stdin JSON and returns the
+"""Local hook handlers. Each takes the hook's stdin JSON and returns the
 text to add to context (or ""). They never raise and never block the session:
 on any failure they log and return nothing.
 """
@@ -78,7 +78,21 @@ def _save_state(sid: str, st: dict) -> None:
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 
 
-def _own_calls(transcript: str | None) -> list[tuple[float, str, dict]]:
+def _codex_header(stream):
+    """Only a first-line Codex session header can select the Codex reader."""
+    first = stream.readline()
+    if '"session_meta"' in first:
+        try:
+            header = json.loads(first)
+            if header.get("type") == "session_meta" and header["payload"].get("originator") == "codex-tui":
+                return header["payload"]
+        except (ValueError, KeyError, AttributeError, TypeError, RecursionError):
+            pass
+    stream.seek(0)
+    return None
+
+
+def _own_calls(transcript: str | None, since: float = 0) -> list[tuple[float, str, dict]]:
     """The session's tool calls from its transcript: [(time, tool name, input)]. Never raises.
 
     Only lines that hold a tool call are parsed, so a long transcript costs a read, not a parse.
@@ -87,6 +101,10 @@ def _own_calls(transcript: str | None) -> list[tuple[float, str, dict]]:
     out = []
     try:
         with open(transcript, encoding="utf-8", errors="replace") as f:
+            header = _codex_header(f)
+            if header is not None:
+                from . import codex
+                return codex.own_calls(f, header.get("cwd"), since)
             for line in f:
                 if '"tool_use"' not in line:
                     continue
@@ -459,7 +477,7 @@ def stop(evt: dict) -> dict:
         calls = None   # the transcript is read once, and only if a source file changed after a correction
         for f in flags:
             if calls is None and any(_changed_since(mtime_ns, f["ts"]) for mtime_ns, _ in state.values()):
-                calls = _own_calls(evt.get("transcript_path"))
+                calls = _own_calls(evt.get("transcript_path"), min(flag["ts"] for flag in flags))
             if not _recorded_by(calls or [], state, f["ts"]):   # this session wrote no lesson or memory since the correction
                 try:
                     e = capture.add_pending(f["text"], f["signals"], sid, source="hook")

@@ -135,6 +135,14 @@ bin/mfl mcp                              # serve rules, recall, record and flag 
 
 Full output is in [TEST-RESULTS.md](TEST-RESULTS.md) (2026-12-08). Everything here can be rerun from `eval/` and `tests/`.
 
+### ChatGPT via Codex
+
+On December 30, 2026, ChatGPT-authenticated Codex (`gpt-6.3-astra`) followed **12 of 12** saved conventions with mem-fusion context and **0 of 12** without it. Each prompt ran once per condition in a fresh session with native memory off. For example, the package-install prompt asked for Zod without naming a package manager. The baseline chose npm. With the saved convention, Codex chose pnpm.
+
+This small synthetic test measures whether the model applies prewritten rules. It does not test correction capture or ChatGPT web memory. [Case scores and reproduction steps](TEST-RESULTS.md#chatgpt-via-codex).
+
+### Retrieval and performance
+
 **Retrieval.** 20 hand-labeled prompts (14 should match, 6 off-topic) against the author's corpus of 12 lessons and 17 memories:
 
 | Config | Recall | Precision | Items injected on off-topic prompts |

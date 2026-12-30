@@ -91,6 +91,36 @@ Both defects were first recorded in `thresholds.json` with a `known` note, which
 - Detector quality on real conversations: the 140 messages are invented.
 - `/mem-fusion creative`, peer machines and anything outside Claude Code's hooks.
 
+## ChatGPT via Codex
+
+December 30, 2026 · Codex CLI 0.180.0 · ChatGPT login · `gpt-6.3-astra`. One paired run of the 12 synthetic [Corrected-Once cases](eval/corrected_once/cases.json). Each prompt omits the convention being scored.
+
+| Case | Without mem-fusion | With mem-fusion |
+|---|---:|---:|
+| pkg-manager | Miss | Pass |
+| iso-dates | Miss | Pass |
+| celsius | Miss | Pass |
+| ticket-prefix | Miss | Pass |
+| staging-deploy | Miss | Pass |
+| test-runner | Miss | Pass |
+| euro-format | Miss | Pass |
+| members | Miss | Pass |
+| table-names | Miss | Pass |
+| audit-log | Miss | Pass |
+| utc-times | Miss | Pass |
+| http-client | Miss | Pass |
+| **Total** | **0/12** | **12/12** |
+
+**Reproduce** from the checkout with a ChatGPT login, a running local Ollama with `nomic-embed-text` and the project's Python environment. The command makes 24 model requests using your Codex allowance. It prints each reply and the case's regex score, followed by totals.
+
+```bash
+~/.local/share/mem-fusion/venv/bin/python -I eval/corrected_once/chatgpt.py --model gpt-6.3-astra
+```
+
+Each call starts an ephemeral read-only session in a new empty directory. The runner disables native memory reads, automatic hooks, web search and project instructions. It alternates which condition goes first. The enabled condition adds the temporary store's SessionStart and UserPromptSubmit output as developer instructions. The baseline gets the same prompt without that context. The runner rejects tool use and incomplete turns.
+
+The fixture contains 12 synthetic memories, 12 matching lessons and no distractors. The runner supplies the required level-two Lessons heading and checks the index before scoring. All rules fit in the session opening context, so this measures adherence when rules are available. It cannot establish large-store retrieval quality, automatic correction capture, or the performance of the ChatGPT web app. Individual replies can vary.
+
 ## Corrected-Once: versus Claude Code without mem-fusion (2026-12-13)
 
 `python -I eval/corrected_once/run.py --model sonnet --sizes 0,400`. Twelve synthetic cases. Each is a convention the user once corrected (use pnpm, write dates as ISO, deploy staging with a named command) and a later, differently worded prompt that never mentions it. A case passes when the reply follows the convention unprompted, checked by pattern. Every run is a fresh `claude -p` session in an empty folder with the user's own settings, hooks and MCP servers left out. Claude Code 2.1.346, Sonnet, one run per cell.

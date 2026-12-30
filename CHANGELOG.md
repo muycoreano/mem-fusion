@@ -54,6 +54,30 @@ Rules that hold in every upgrade:
 
 ---
 
+## [1.3.14] — 2026-12-30
+
+Self-reflection finds text that its own install erased, and names a fault it may not fix until it is closed. Design note for Claude Code's cloud memory. 279 tests.
+
+### Added
+- **The self-reflection digest lists lines lost at install** (`skills/mem-fusion/scripts/digest.py`): `lines_lost_at_install`, with the lines under `memory_store.lost_at_install`. A heading, bold paragraph, bullet or table row that is in the newest install backup and no longer in the live file was either rewritten on purpose or saved by a session while the run was going and then erased. Only a reader can tell which, so the run reads the list and restores the second kind.
+- **Design: mem-fusion with Claude Code's cloud memory** ([docs/design/cloud-memory.md](docs/design/cloud-memory.md)). When memory is kept on the Claude account, the local folder is moved away and sessions reach notes only through memory tools, so recall, the Stop hook and self-reflection lose their source. The design keeps a local read-only mirror built by a hook that watches those tool calls, a private folder for notes that must not leave the machine, and a notice when the switch happens. Proposed, nothing built.
+
+### Changed
+- **The run's check of the live files is its last action** (`templates/reflect-prompt.md` step 7, `references/reflect.md`). Done before the log was written, it missed whatever a session saved meanwhile.
+- **A fault the run may not fix gets an owner** (`references/reflect.md` Boundaries, prompt step 8): it is marked as an open fault on its `MEMORY.md` line and named in the notification on every run until it is closed.
+- The digest's correction detector also matches "incorrect", "doesn't make sense" and "redo it".
+
+### Upgrade to 1.3.14
+
+From 1.3.13.
+
+| Surface | Steps |
+|---|---|
+| Claude Code | Nothing beyond the pull. If self-reflection is set up, copy the new prompt steps into your `PROMPT.md` by hand: the run does not replace a prompt you may have edited (compare with `skills/mem-fusion/templates/reflect-prompt.md`) |
+| Claude Desktop, Grok Bot | Nothing beyond the pull |
+
+Check: `mfl/__init__.py` holds 1.3.14. `python3 -I skills/mem-fusion/scripts/digest.py 24` prints `lines_lost_at_install`.
+
 ## [1.3.13] — 2026-12-26
 
 Self-reflection reports lessons that nothing reads. 279 tests.

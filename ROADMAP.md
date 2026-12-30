@@ -2,12 +2,13 @@
 
 What has shipped and what is planned. Every merge to `main` is a release with its own number, so nothing waits on `main` without one. This file is corrected at every release: the release gets a row with its date, its item leaves the plan, and anything the build showed to be wrong is fixed here. `CHANGELOG.md` has the detail of each release and the steps to upgrade to it.
 
-Last updated: 2026-12-26, at release 1.3.13.
+Last updated: 2026-12-30, at release 1.3.14.
 
 ## Releases
 
 | Version | Released | What it was |
 |---|---|---|
+| 1.3.14 | 2026-12-30 | Self-reflection lists lines its last install erased and keeps naming a fault it may not fix; design note for Claude Code's cloud memory (`docs/design/cloud-memory.md`). Nothing built from the design |
 | 1.3.13 | 2026-12-26 | Self-reflection's digest counts lessons that the audit and the index never read (wrong section of the ledger, or a reused id) |
 | 1.3.12 | 2026-12-26 | Grok Bot: optional steps that keep Ollama running across restarts of a computer with no systemd (`INSTALL.md` G5a). Documentation only |
 | 1.3.11 | 2026-12-24 | Section indexing follow-ups: a long file cannot crowd a search, section keys cannot collide with file names, two gated metrics on long memories |
@@ -39,6 +40,7 @@ Last updated: 2026-12-26, at release 1.3.13.
 | alongside 1.4 | Prove it: an outcome dashboard and published Corrected-Once results (§6) | Benchmark shipped in 1.2.0; the rest is not started |
 | 1.5 | Trust the store: freshness, validate before use, contradiction flags, privacy scan for memories (§6) | Not started |
 | takes a number when built | Replication between agents that each run mem-fusion ([design](docs/design/replicated-memory.md)) | Designed 2026-12-16, not built; open questions in the design's §14 |
+| takes a number when built | Claude Code with memory kept on the Claude account: a local mirror, a private folder, a notice at the switch ([design](docs/design/cloud-memory.md)) | Designed 2026-12-30, not built; open questions in the design's §9 |
 | takes a number when built | Assistants that cannot run code, as guests ([memory-replica.md](docs/design/memory-replica.md) §8) | Designed, not built |
 | not scheduled | A messaging layer between sessions; a benchmark against other memory tools | Ideas only |
 

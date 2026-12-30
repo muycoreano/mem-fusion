@@ -32,6 +32,6 @@ Goal: the user never has to give the same correction twice, and each day's work 
 
 6. Publish (optional): if the user named a page or doc for this log below, add today's entry to it with the tools allowed for that.
 7. Last check, after everything else: a session open during this run can change the live files after they were staged, and installing the stage would undo that. Search the live ledger for a newer `seen:` or `Next id` value and each live memory folder for today's date, read every live file that matches, and copy anything the staged copy lacks into it. If you copied anything, audit that folder again. Do nothing after this but step 8.
-8. Finish with exactly one line, under 180 characters: "<score> · <headline>". It becomes the notification.
+8. Finish with exactly one line, under 180 characters: "<score> · <headline>". It becomes the notification. If a fault this run may not fix (a script, a setting) has been open for more than one run, name it in that line, and keep it marked as an open fault on its MEMORY.md line until it is closed.
 
 Privacy: the log describes behavior only. No secrets, credentials, account details, amounts or personal data; quote at most a short phrase of a prompt.

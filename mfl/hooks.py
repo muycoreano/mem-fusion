@@ -7,8 +7,8 @@ import os
 import hashlib
 import json
 import logging
-import re
 import logging.handlers
+import re
 import subprocess
 import sys
 import time
@@ -106,6 +106,35 @@ def _codex_calls(payload):
                 yield "Edit", {"file_path": path}
 
 
+def _codex_transcript(stream):
+    """Only opt in for a Codex session header. Never infer the client from embedded calls."""
+    try:
+        header = json.loads(stream.readline())
+        return (header.get("type") == "session_meta"
+                and header["payload"].get("originator") == "codex-tui")
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return False
+    finally:
+        stream.seek(0)
+
+
+def _codex_own_calls(stream):
+    out = []
+    for line in stream:
+        if '"function_call"' not in line and '"custom_tool_call"' not in line:
+            continue
+        try:
+            item = json.loads(line)
+            if item.get("type") != "response_item":
+                continue
+            at = datetime.fromisoformat(item["timestamp"].replace("Z", "+00:00")).timestamp()
+            for name, args in _codex_calls(item.get("payload")):
+                out.append((at, name, args))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return out
+
+
 def _own_calls(transcript: str | None) -> list[tuple[float, str, dict]]:
     """The session's tool calls from its transcript: [(time, tool name, input)]. Never raises.
 
@@ -115,16 +144,14 @@ def _own_calls(transcript: str | None) -> list[tuple[float, str, dict]]:
     out = []
     try:
         with open(transcript, encoding="utf-8", errors="replace") as f:
+            if _codex_transcript(f):
+                return _codex_own_calls(f)
             for line in f:
-                if not any(tag in line for tag in ('"tool_use"', '"function_call"', '"custom_tool_call"')):
+                if '"tool_use"' not in line:
                     continue
                 try:
                     d = json.loads(line)
                     at = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
-                    if d.get("type") == "response_item":
-                        for name, args in _codex_calls(d.get("payload")):
-                            out.append((at, name, args))
-                        continue
                     for b in d["message"]["content"]:
                         if b.get("type") == "tool_use" and isinstance(b.get("input"), dict):
                             out.append((at, str(b.get("name")), b["input"]))

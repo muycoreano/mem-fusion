@@ -2,6 +2,12 @@
 
 Long-term memory for Claude and Grok that runs on your machine: it recalls the right lesson or memory on every prompt, and makes sure corrections get recorded. It works in Claude Code, Claude Desktop and Grok Bot.
 
+## ChatGPT with local Codex
+
+With [local Codex hooks](INSTALL.md#chatgpt-with-local-codex), a saved correction can be recalled in another session without leaving a duplicate pending reminder. This integration runs on the computer where Codex writes its transcript. A browser chat alone cannot run these hooks.
+
+At Stop, mem-fusion selects the Codex reader only when the transcript starts with a `session_meta` record whose `payload.originator` is `codex-tui`. Other transcripts keep the original reader. The reader checks for a changed memory or ledger and a matching tool call after the correction. It never evaluates transcript code. This check does not add Codex tool guards.
+
 ## Why mem-fusion?
 
 This section describes Claude Code, where mem-fusion does the most. [Where it works](#where-it-works) says what the other assistants get.

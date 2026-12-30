@@ -54,6 +54,14 @@ Rules that hold in every upgrade:
 
 ---
 
+## Unreleased
+
+### ChatGPT with local Codex
+
+**Fixed** — Stop could queue a correction as unresolved even after indexing the saved lesson. For transcripts headed by `session_meta` with originator `codex-tui`, Stop now recognizes shell commands, patches, wrapped calls and direct `memory_record` calls. Other clients keep the previous transcript reader.
+
+**Upgrade** — Once released, update the checkout using the procedure above. Existing Codex hooks need no changes or reindex. See [ChatGPT with local Codex](INSTALL.md#chatgpt-with-local-codex) for setup and the isolated test.
+
 ## [1.3.14] — 2026-12-30
 
 Self-reflection finds text that its own install erased, and names a fault it may not fix until it is closed. Design note for Claude Code's cloud memory. 279 tests.

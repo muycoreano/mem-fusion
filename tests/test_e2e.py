@@ -18,6 +18,7 @@ import corpus  # noqa: E402
 import harness  # noqa: E402
 from mfl import config  # noqa: E402
 
+CODEX_HEADER = json.dumps({"type": "session_meta", "payload": {"originator": "codex-tui"}}) + "\n"
 ROLLBACK = corpus.LESSONS[0]                      # L-0001
 ROLLBACK_PROMPT = corpus.QUERIES[0]["q"]          # a later prompt that should recall it
 DOWN = "http://127.0.0.1:9"                       # nothing listens here: Ollama is "down"
@@ -85,7 +86,8 @@ class TestCorrectionLifecycle(E2E):
         cmd = f"echo example >> {self.s.ledger_path}"
         payload = {"type": "custom_tool_call", "name": "exec", "status": "completed",
                    "input": "await tools.exec_command(" + json.dumps({"cmd": cmd}) + ")"}
-        path.write_text(json.dumps({"timestamp": stamp, "type": "response_item", "payload": payload}))
+        path.write_text(CODEX_HEADER + json.dumps({"timestamp": stamp, "type": "response_item",
+                                                  "payload": payload}))
         status, _ = self.hook("Stop", {"session_id": "one", "transcript_path": str(path)})
         self.assertIn("1 correction(s) recorded", status)
         self.assertEqual(self.mfl("pending").stdout.strip(), "")
@@ -103,10 +105,24 @@ class TestCorrectionLifecycle(E2E):
                 {"type": "custom_tool_call", "name": "exec", "input": "text('lessons.md')"},
                 call, {"type": "custom_tool_call", "name": "apply_patch",
                        "input": "*** Begin Patch\n*** Update File: lessons.md\n*** End Patch"}]
-        path.write_text("\n".join(json.dumps({"timestamp": "2026-01-01T00:00:00Z",
+        path.write_text(CODEX_HEADER + "\n".join(json.dumps({"timestamp": "2026-01-01T00:00:00Z",
                                              "type": "response_item", "payload": row}) for row in rows))
         self.assertEqual([(name, args) for _, name, args in _own_calls(path)],
                          [("Bash", {"command": cmd}), ("Edit", {"file_path": "lessons.md"})])
+
+    def test_codex_records_are_ignored_outside_codex(self):
+        from mfl.hooks import _own_calls
+
+        path = Path(self.s.transcript("one", ("Bash", {"command": "echo original"})))
+        original = path.read_text()
+        expected = _own_calls(path)
+        self.assertEqual(len(expected), 1)
+        item = {"timestamp": "2026-01-01T00:00:00Z", "type": "response_item",
+                "payload": {"type": "function_call", "name": "exec_command",
+                            "arguments": {"cmd": "echo unrelated"}}}
+        for prefix in ("", CODEX_HEADER.replace("codex-tui", "other"), "invalid\n"):
+            path.write_text(prefix + original + CODEX_HEADER + json.dumps(item))
+            self.assertEqual(_own_calls(path), expected)
 
     def test_unrecorded_correction_is_queued_shown_and_resolved(self):
         self.hook("UserPromptSubmit", {"session_id": "one", "prompt": "you keep rounding the totals, stop doing that"})

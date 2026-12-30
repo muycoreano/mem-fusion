@@ -9,6 +9,8 @@ About 5 minutes. Everything runs locally; nothing leaves the machine.
 If an assistant is doing the install, it first checks whether this is an install at all, then says which assistant it is:
 
 - **mem-fusion is already on this machine** (a checkout exists at `~/code/mem-fusion`, or at `/workspace/mem-fusion` on a Grok Bot computer): stop here and follow [Upgrading](#upgrading). Reinstalling over an existing install is never the way to get a newer version.
+- **ChatGPT with local Codex:** follow [ChatGPT with local Codex](#chatgpt-with-local-codex) below.
+
 - **Grok Bot:** follow [Grok Bot](#grok-bot) near the end of this file, and skip the standard install (Upgrading, steps 1 to 9, Claude Desktop, Troubleshooting and Uninstall).
 - **Claude Code, Claude Desktop or anything else:** follow the standard install below, starting at step 1, and skip the Grok Bot section.
 
@@ -159,6 +161,20 @@ $EDITOR .git/info/privacy-terms
 ```
 
 Any staged line that matches a term blocks the commit. The gate also blocks when no term list exists. Tests: `~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests` (hermetic, no Ollama needed).
+
+## ChatGPT with local Codex
+
+Use a local Codex client that supplies a transcript path to Stop and writes a `codex-tui` session header. The instructions here cover recall and correction tracking.
+
+1. For a new store, follow steps 1–5 with local Codex in place of the Claude Code prerequisite. In step 3, use `mkdir -p ~/.agents/skills` and link the skill into `~/.agents/skills/mem-fusion` instead of the Claude skill directory. Keep the ledger outside the checkout. Create the memory folder from step 4 if absent. For an existing store, follow the upgrade instructions and reuse the index.
+2. Check `~/.codex/hooks.json` for existing mem-fusion commands. Merge only missing `SessionStart`, `UserPromptSubmit` and `Stop` entries from step 6 into its `hooks` object. Use absolute paths to the virtual environment's Python and the checkout's `bin/mfl`. Preserve unrelated hooks. No changes to Claude settings are required.
+3. Start a fresh local session. Check that a known topic returns the expected memory. For an isolated correction test, run the following from the checkout. It uses a temporary store.
+
+```bash
+~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests -p test_e2e.py -k codex
+```
+
+The tests check next-session recall, an empty pending queue after a saved correction, and isolation from other clients. If a reminder appears twice, check the transcript header and whether the command names the changed file. Shell attribution uses path mentions, so a dynamically constructed path can be missed and a concurrent write can coincide with a read of the same path.
 
 ## Claude Desktop
 

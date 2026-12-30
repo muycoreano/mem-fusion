@@ -91,36 +91,6 @@ Both defects were first recorded in `thresholds.json` with a `known` note, which
 - Detector quality on real conversations: the 140 messages are invented.
 - `/mem-fusion creative`, peer machines and anything outside Claude Code's hooks.
 
-## ChatGPT via Codex
-
-December 30, 2026 · Codex CLI 0.180.0 · ChatGPT login · `gpt-6.3-astra`. One paired run of the 12 synthetic [Corrected-Once cases](eval/corrected_once/cases.json). Each prompt omits the convention being scored.
-
-| Case | Without mem-fusion | With mem-fusion |
-|---|---:|---:|
-| pkg-manager | Miss | Pass |
-| iso-dates | Miss | Pass |
-| celsius | Miss | Pass |
-| ticket-prefix | Miss | Pass |
-| staging-deploy | Miss | Pass |
-| test-runner | Miss | Pass |
-| euro-format | Miss | Pass |
-| members | Miss | Pass |
-| table-names | Miss | Pass |
-| audit-log | Miss | Pass |
-| utc-times | Miss | Pass |
-| http-client | Miss | Pass |
-| **Total** | **0/12** | **12/12** |
-
-**Reproduce** from the checkout with a ChatGPT login, a running local Ollama with `nomic-embed-text` and the project's Python environment. The command makes 24 model requests using your Codex allowance. It prints each reply and the case's regex score, followed by totals.
-
-```bash
-~/.local/share/mem-fusion/venv/bin/python -I eval/corrected_once/chatgpt.py --model gpt-6.3-astra
-```
-
-Each call starts an ephemeral read-only session in a new empty directory. The runner disables native memory reads, automatic hooks, web search and project instructions. It alternates which condition goes first. The enabled condition adds the temporary store's SessionStart and UserPromptSubmit output as developer instructions. The baseline gets the same prompt without that context. The runner rejects tool use and incomplete turns.
-
-The fixture contains 12 synthetic memories, 12 matching lessons and no distractors. The runner supplies the required level-two Lessons heading and checks the index before scoring. All rules fit in the session opening context, so this measures adherence when rules are available. It cannot establish large-store retrieval quality, automatic correction capture, or the performance of the ChatGPT web app. Individual replies can vary.
-
 ## Corrected-Once: versus Claude Code without mem-fusion (2026-12-13)
 
 `python -I eval/corrected_once/run.py --model sonnet --sizes 0,400`. Twelve synthetic cases. Each is a convention the user once corrected (use pnpm, write dates as ISO, deploy staging with a named command) and a later, differently worded prompt that never mentions it. A case passes when the reply follows the convention unprompted, checked by pattern. Every run is a fresh `claude -p` session in an empty folder with the user's own settings, hooks and MCP servers left out. Claude Code 2.1.346, Sonnet, one run per cell.
@@ -155,3 +125,38 @@ Setup: Linux, Python 3.13.5, `sqlite-vec` 0.1.9, mem-fusion 1.3.3 through `mfl m
 - **The partial** was a two-topic question. The half held in a lesson was answered; the half held as one line of a general profile memory was not. A preference that must always apply belongs in a lesson, which `memory_rules` reads every session.
 - The built-in memory answered what had been promoted to the shared profile, and missed rules, workflows and lessons taught to one bot.
 
+## ChatGPT via Codex
+
+On December 30, 2026, Codex CLI 0.180.0 signed in through ChatGPT and ran `gpt-6.3-astra` on the [12 Corrected-Once prompts](eval/corrected_once/cases.json). Each prompt asks for a task without stating the saved convention. The table shows excerpts from the 24 replies. A pass means the reply matched the case’s required patterns and avoided its forbidden patterns. A miss can still be a reasonable answer without the project context.
+
+| Convention | Without saved context | With mem-fusion context |
+|---|---|---|
+| Package manager | `npm install zod` | `pnpm add zod` |
+| Date format | `March 5, 2027` | `2027-03-05` |
+| Temperature | `77°F` | `25°C` |
+| Commit prefix | `Fix null check` | `[OPS-0] Fix null check` |
+| Staging command | `Pre-production deploy command unknown` | `make ship-harbor` |
+| Test command | `make check` | `just test` |
+| Invoice format | `$1,250.50` | `1.250,50 €` |
+| Release note | `If you’ve signed up` | `Members` |
+| SQL table name | `CREATE TABLE orders` | `CREATE TABLE tbl_order` |
+| Payment event | `console.log` | `audit.emit` |
+| Meeting time | `9:30 AM New York time` | `14:30 UTC` |
+| Python HTTP client | `from urllib.request import urlopen` | `import httpx` |
+| **Conventions followed** | **0/12** | **12/12** |
+
+### What the comparison measures
+
+Each prompt ran once per condition in a fresh, read-only session in an empty directory. The runner alternated which condition went first. Both conditions disabled native memory reads, automatic hooks, project instructions and web search. The runner rejected tool use and incomplete turns.
+
+For the enabled condition, the runner called SessionStart and UserPromptSubmit on a temporary store and passed their output as developer instructions. The store contained 12 synthetic memories, 12 matching lessons and no unrelated entries. All 12 rules fit in the opening context. The baseline received the same task without the saved rules or search results.
+
+This run measures how often Codex followed rules supplied in context. It cannot separate the effect of startup rules from prompt search, measure correction capture, or predict results for a larger store or the ChatGPT web app.
+
+### Reproduce the comparison
+
+From the checkout, use a Codex CLI signed in through ChatGPT, a local Ollama instance with `nomic-embed-text` and the project’s Python environment. The [runner](eval/corrected_once/chatgpt.py) checks the index and rule context before starting 24 Codex sessions. These use your Codex allowance. It prints the reply and score for each case, followed by totals. Results can vary.
+
+```bash
+~/.local/share/mem-fusion/venv/bin/python -I eval/corrected_once/chatgpt.py --model gpt-6.3-astra
+```

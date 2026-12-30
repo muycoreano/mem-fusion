@@ -58,9 +58,11 @@ Rules that hold in every upgrade:
 
 ### ChatGPT with local Codex
 
-**Fixed** — Stop could queue a correction as unresolved even after indexing the saved lesson. For transcripts headed by `session_meta` with originator `codex-tui`, Stop now recognizes shell commands, patches, wrapped calls and direct `memory_record` calls. Other clients keep the previous transcript reader.
+**Fixed** — A saved lesson could reappear as an unresolved correction. Stop now checks the destination of Codex writes against changed files, including paths relative to the session directory. Reading a file that another session changed no longer counts as saving it. Only a `codex-tui` session header selects this reader.
 
-**Upgrade** — Once released, update the checkout using the procedure above. Existing Codex hooks need no changes or reindex. See [ChatGPT with local Codex](INSTALL.md#chatgpt-with-local-codex) for setup and the isolated test.
+**Added** — [Codex setup and troubleshooting](INSTALL.md#chatgpt-with-local-codex) and a [reproducible comparison](TEST-RESULTS.md#chatgpt-via-codex) using 12 synthetic prompts.
+
+**Upgrade** — Once released, update the checkout using the procedure above. Existing Codex hooks need no changes. The current index remains valid.
 
 ## [1.3.14] — 2026-12-30
 

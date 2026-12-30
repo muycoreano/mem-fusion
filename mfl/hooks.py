@@ -1,4 +1,4 @@
-"""Claude Code hook handlers. Each takes the hook's stdin JSON and returns the
+"""Local hook handlers. Each takes the hook's stdin JSON and returns the
 text to add to context (or ""). They never raise and never block the session:
 on any failure they log and return nothing.
 """
@@ -8,7 +8,6 @@ import hashlib
 import json
 import logging
 import logging.handlers
-import re
 import subprocess
 import sys
 import time
@@ -79,63 +78,21 @@ def _save_state(sid: str, st: dict) -> None:
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 
 
-def _codex_calls(payload):
-    """Normalize Codex response items without executing wrapper code or reading tool output."""
-    if not isinstance(payload, dict) or payload.get("status") not in (None, "completed"):
-        return
-    name = payload.get("name")
-    if payload.get("type") == "function_call":
-        args = payload.get("arguments")
-        if isinstance(args, str):
-            args = json.loads(args)
-        if not isinstance(args, dict):
-            return
-        if name == "exec_command" and isinstance(args.get("cmd"), str):
-            yield "Bash", {"command": args["cmd"]}
-        elif isinstance(name, str) and name.endswith("memory_record"):
-            yield name, args
-    elif payload.get("type") == "custom_tool_call":
-        code = payload.get("input")
-        if not isinstance(code, str):
-            return
-        if name == "exec" and re.search(r"\btools\.(?:exec_command|apply_patch)\s*\(", code):
-            # The wrapper contains JavaScript, so use the same path evidence as shell scripts.
-            yield "Bash", {"command": code}
-        elif name == "apply_patch":
-            for path in re.findall(r"^\*\*\* (?:Add File|Update File|Move to): (.+)$", code, re.M):
-                yield "Edit", {"file_path": path}
-
-
-def _codex_transcript(stream):
-    """Only opt in for a Codex session header. Never infer the client from embedded calls."""
-    try:
-        header = json.loads(stream.readline())
-        return (header.get("type") == "session_meta"
-                and header["payload"].get("originator") == "codex-tui")
-    except (ValueError, KeyError, AttributeError, TypeError):
-        return False
-    finally:
-        stream.seek(0)
-
-
-def _codex_own_calls(stream):
-    out = []
-    for line in stream:
-        if '"function_call"' not in line and '"custom_tool_call"' not in line:
-            continue
+def _codex_header(stream):
+    """Only a first-line Codex session header can select the Codex reader."""
+    first = stream.readline()
+    if '"session_meta"' in first:
         try:
-            item = json.loads(line)
-            if item.get("type") != "response_item":
-                continue
-            at = datetime.fromisoformat(item["timestamp"].replace("Z", "+00:00")).timestamp()
-            for name, args in _codex_calls(item.get("payload")):
-                out.append((at, name, args))
-        except (ValueError, KeyError, TypeError, AttributeError):
-            continue
-    return out
+            header = json.loads(first)
+            if header.get("type") == "session_meta" and header["payload"].get("originator") == "codex-tui":
+                return header["payload"]
+        except (ValueError, KeyError, AttributeError, TypeError, RecursionError):
+            pass
+    stream.seek(0)
+    return None
 
 
-def _own_calls(transcript: str | None) -> list[tuple[float, str, dict]]:
+def _own_calls(transcript: str | None, since: float = 0) -> list[tuple[float, str, dict]]:
     """The session's tool calls from its transcript: [(time, tool name, input)]. Never raises.
 
     Only lines that hold a tool call are parsed, so a long transcript costs a read, not a parse.
@@ -144,8 +101,10 @@ def _own_calls(transcript: str | None) -> list[tuple[float, str, dict]]:
     out = []
     try:
         with open(transcript, encoding="utf-8", errors="replace") as f:
-            if _codex_transcript(f):
-                return _codex_own_calls(f)
+            header = _codex_header(f)
+            if header is not None:
+                from . import codex
+                return codex.own_calls(f, header.get("cwd"), since)
             for line in f:
                 if '"tool_use"' not in line:
                     continue
@@ -518,7 +477,7 @@ def stop(evt: dict) -> dict:
         calls = None   # the transcript is read once, and only if a source file changed after a correction
         for f in flags:
             if calls is None and any(_changed_since(mtime_ns, f["ts"]) for mtime_ns, _ in state.values()):
-                calls = _own_calls(evt.get("transcript_path"))
+                calls = _own_calls(evt.get("transcript_path"), min(flag["ts"] for flag in flags))
             if not _recorded_by(calls or [], state, f["ts"]):   # this session wrote no lesson or memory since the correction
                 try:
                     e = capture.add_pending(f["text"], f["signals"], sid, source="hook")

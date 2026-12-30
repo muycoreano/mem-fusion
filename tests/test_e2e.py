@@ -1,4 +1,4 @@
-"""End to end through bin/mfl, as Claude Code runs it: real processes, a temporary store, and a
+"""End to end through bin/mfl with Claude Code and Codex transcripts: real processes, a temporary store, and a
 local stand-in for Ollama. Covers the correction lifecycle across sessions and failing open.
 
 Run: ~/.local/share/mem-fusion/venv/bin/python -I -m unittest discover -s tests
@@ -7,8 +7,8 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -18,7 +18,6 @@ import corpus  # noqa: E402
 import harness  # noqa: E402
 from mfl import config  # noqa: E402
 
-CODEX_HEADER = json.dumps({"type": "session_meta", "payload": {"originator": "codex-tui"}}) + "\n"
 ROLLBACK = corpus.LESSONS[0]                      # L-0001
 ROLLBACK_PROMPT = corpus.QUERIES[0]["q"]          # a later prompt that should recall it
 DOWN = "http://127.0.0.1:9"                       # nothing listens here: Ollama is "down"
@@ -46,6 +45,92 @@ class E2E(unittest.TestCase):
             return "", ""
         out = json.loads(r.stdout)
         return out.get("systemMessage", ""), out.get("hookSpecificOutput", {}).get("additionalContext", "")
+
+
+class TestCodex(E2E):
+    def transcript(self, *calls, originator="codex-tui"):
+        path = self.s.root / "codex.jsonl"
+        header = {"originator": originator, "cwd": str(self.s.ledger_path.parent)}
+        rows = [{"type": "session_meta", "payload": header}]
+        for call in calls:
+            rows.append({"timestamp": datetime.now(timezone.utc).isoformat(),
+                         "type": "response_item", "payload": call})
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        return path
+
+    def stop_after_change(self, *calls):
+        self.hook("UserPromptSubmit", {"session_id": "one", "prompt": "no, that's wrong: check migrations"})
+        self.s.lessons = [ROLLBACK]
+        self.s.write_ledger()
+        status, _ = self.hook("Stop", {"session_id": "one", "transcript_path": str(self.transcript(*calls))})
+        return status
+
+    def test_wrapper_records_and_recalls_without_pending(self):
+        cmd = f'echo example >> "{self.s.ledger_path}"'
+        status = self.stop_after_change({"type": "custom_tool_call", "name": "exec", "status": "completed",
+                                        "input": "await tools.exec_command(" + json.dumps({"cmd": cmd}) + ")"})
+        self.assertIn("1 correction(s) recorded", status)
+        self.assertEqual(self.mfl("pending").stdout.strip(), "")
+        _, ctx = self.hook("UserPromptSubmit", {"session_id": "two", "prompt": ROLLBACK_PROMPT})
+        self.assertIn('<lesson id="L-0001"', ctx)
+
+    def test_another_writer_cannot_hide_a_correction(self):
+        ledger = self.s.ledger_path
+        read = {"type": "function_call", "name": "exec_command", "arguments": {"cmd": f'cat "{ledger}"'}}
+        write = dict(read, arguments={"cmd": f'echo rule >> "{ledger}"'})
+        status = self.stop_after_change(
+            read, dict(read, arguments={"cmd": f'cat "{ledger}" > backup'}),
+            dict(read, arguments={"cmd": f'echo rule >> "{ledger}.bak"'}),
+            dict(write, status="failed"), dict(write, arguments="{"),
+            {"type": "custom_tool_call", "name": "exec",
+             "input": '// tools.exec_command({cmd: "echo rule >> lessons.md"})'},
+            {"type": "function_call_output", "output": json.dumps(write)},
+            {"type": "custom_tool_call", "name": "exec",
+             "input": f'await tools.exec_command({{cmd: "cat {ledger}"}})'},
+            {"type": "function_call", "name": "memory_record",
+             "arguments": {"kind": "memory", "fields": {"name": "other"}}})
+        self.assertIn("NOT recorded", status)
+        self.assertIn("check migrations", self.mfl("pending").stdout)
+
+    def test_relative_writes_and_malformed_records(self):
+        from mfl.hooks import _own_calls
+
+        call = {"type": "function_call", "name": "exec_command",
+                "arguments": json.dumps({"cmd": 'echo example >> "lessons.md"'})}
+        patch = "*** Begin Patch\n*** Update File: notes.md\n*** End Patch"
+        path = self.transcript(dict(call, arguments="{"), call,
+                               {"type": "custom_tool_call", "name": "apply_patch", "input": patch},
+                               dict(call, arguments={"workdir": "sub", "cmd": "echo ok | tee -a test.md"}),
+                               {"type": "custom_tool_call", "name": "exec",
+                                "input": "await tools.apply_patch(" + json.dumps(patch) + ")"})
+        paths = [args["file_path"] for _, _, args in _own_calls(path)]
+        base = self.s.ledger_path.parent
+        self.assertEqual(paths, [str(base / name) for name in ("lessons.md", "notes.md", "sub/test.md", "notes.md")])
+
+    def test_direct_record_and_wrapper_writes_are_scoped_by_path_and_time(self):
+        from mfl.hooks import _own_calls
+
+        path = self.transcript(
+            {"type": "function_call", "name": "mcp__mem-fusion__memory_record",
+             "arguments": {"kind": "lesson", "fields": {}}},
+            {"type": "custom_tool_call", "name": "exec",
+             "input": "await tools.exec_command({cmd: `echo value >> notes.md`})"})
+        calls = _own_calls(path)
+        self.assertEqual([args["file_path"] for _, _, args in calls],
+                         [str(config.LESSONS_PATH), str(self.s.ledger_path.parent / "notes.md")])
+        self.assertEqual(_own_calls(path, since=calls[-1][0] + 1), [])
+
+    def test_records_are_ignored_outside_codex(self):
+        from mfl.hooks import _own_calls
+
+        original = Path(self.s.transcript("one", ("Bash", {"command": "echo original"})))
+        expected = _own_calls(original)
+        self.assertEqual(len(expected), 1)
+        call = {"type": "function_call", "name": "exec_command", "arguments": {"cmd": "echo hi >> other"}}
+        for prefix in ("", self.transcript(originator="other").read_text(), "invalid\n"):
+            path = self.transcript(call)
+            path.write_text(prefix + original.read_text() + path.read_text())
+            self.assertEqual(_own_calls(path), expected)
 
 
 class TestCorrectionLifecycle(E2E):
@@ -76,53 +161,6 @@ class TestCorrectionLifecycle(E2E):
 
         _, ctx = self.hook("SessionStart", {"session_id": "three"})
         self.assertIn("- L-0001 [deploy]", ctx)
-
-    def test_codex_wrapper_records_and_recalls_without_pending(self):
-        self.hook("UserPromptSubmit", {"session_id": "one", "prompt": "no, that's wrong: check migrations"})
-        self.s.lessons = [ROLLBACK]
-        self.s.write_ledger()
-        path = self.s.root / "codex.jsonl"
-        stamp = datetime.now(timezone.utc).isoformat()
-        cmd = f"echo example >> {self.s.ledger_path}"
-        payload = {"type": "custom_tool_call", "name": "exec", "status": "completed",
-                   "input": "await tools.exec_command(" + json.dumps({"cmd": cmd}) + ")"}
-        path.write_text(CODEX_HEADER + json.dumps({"timestamp": stamp, "type": "response_item",
-                                                  "payload": payload}))
-        status, _ = self.hook("Stop", {"session_id": "one", "transcript_path": str(path)})
-        self.assertIn("1 correction(s) recorded", status)
-        self.assertEqual(self.mfl("pending").stdout.strip(), "")
-        _, ctx = self.hook("UserPromptSubmit", {"session_id": "two", "prompt": ROLLBACK_PROMPT})
-        self.assertIn('<lesson id="L-0001"', ctx)
-
-    def test_codex_calls_ignore_output_failed_calls_and_malformed_arguments(self):
-        from mfl.hooks import _own_calls
-
-        path = self.s.root / "codex.jsonl"
-        cmd = "echo example >> lessons.md"
-        call = {"type": "function_call", "name": "exec_command", "arguments": json.dumps({"cmd": cmd})}
-        rows = [dict(call, arguments="{"), dict(call, status="failed"),
-                {"type": "function_call_output", "output": json.dumps(call)},
-                {"type": "custom_tool_call", "name": "exec", "input": "text('lessons.md')"},
-                call, {"type": "custom_tool_call", "name": "apply_patch",
-                       "input": "*** Begin Patch\n*** Update File: lessons.md\n*** End Patch"}]
-        path.write_text(CODEX_HEADER + "\n".join(json.dumps({"timestamp": "2026-01-01T00:00:00Z",
-                                             "type": "response_item", "payload": row}) for row in rows))
-        self.assertEqual([(name, args) for _, name, args in _own_calls(path)],
-                         [("Bash", {"command": cmd}), ("Edit", {"file_path": "lessons.md"})])
-
-    def test_codex_records_are_ignored_outside_codex(self):
-        from mfl.hooks import _own_calls
-
-        path = Path(self.s.transcript("one", ("Bash", {"command": "echo original"})))
-        original = path.read_text()
-        expected = _own_calls(path)
-        self.assertEqual(len(expected), 1)
-        item = {"timestamp": "2026-01-01T00:00:00Z", "type": "response_item",
-                "payload": {"type": "function_call", "name": "exec_command",
-                            "arguments": {"cmd": "echo unrelated"}}}
-        for prefix in ("", CODEX_HEADER.replace("codex-tui", "other"), "invalid\n"):
-            path.write_text(prefix + original + CODEX_HEADER + json.dumps(item))
-            self.assertEqual(_own_calls(path), expected)
 
     def test_unrecorded_correction_is_queued_shown_and_resolved(self):
         self.hook("UserPromptSubmit", {"session_id": "one", "prompt": "you keep rounding the totals, stop doing that"})
